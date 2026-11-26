@@ -7,12 +7,15 @@ from pathlib import Path
 from typing import Any, Iterable
 
 SIZE_RULE = "everything needed at inference except the base data"
-POSTGRES_STATISTICS_SOURCE = "SELECT pg_total_relation_size('pg_catalog.pg_statistic')"
+POSTGRES_STATISTICS_SOURCE = "pg_statistic rows of the benchmark tables (same query as the POL adapter)"
+POSTGRES_STATISTICS_PATH = Path(
+    "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/postgres_statistics_size.json"
+)
 
 
 def measurement_version(method: str) -> int:
     # Prune dictionary keys too; DistJoin counts key values only for literal encoding.
-    return {"distjoin": 4, "neurocard": 3, "mscn": 2}.get(method, 1)
+    return {"distjoin": 4, "neurocard": 3, "mscn": 2, "postgresql": 2}.get(method, 1)
 
 
 def files_size(paths: Iterable[Path], metadata: Any = None) -> dict[str, Any]:
@@ -187,12 +190,28 @@ def foj_size(reservoir: Path, metadata: Path, sample_size: int) -> dict[str, Any
     return report
 
 
-def postgres_size(artifact: dict[str, Any]) -> dict[str, Any]:
+def postgres_size(artifact: dict[str, Any], *,
+                  measurement_path: Path | None = POSTGRES_STATISTICS_PATH) -> dict[str, Any]:
+    """Prefer the verified benchmark-only sidecar; never relabel a whole catalog."""
     manifest = artifact.get("database_manifest") or {}
+    sources = []
+    if measurement_path is not None and measurement_path.is_file():
+        manifest = json.loads(measurement_path.read_text(encoding="utf-8"))
+        if (manifest.get("statistics_storage_scope") != "benchmark_tables"
+                or manifest.get("verification", {}).get("passed") is not True):
+            raise ValueError(f"unverified benchmark statistics measurement: {measurement_path}")
+        value = manifest.get("statistics_storage_bytes")
+        if type(value) is not int or value < 0:
+            raise ValueError(f"invalid statistics byte count: {measurement_path}")
+        stat = measurement_path.stat()
+        sources.append({"path": str(measurement_path.resolve()), "bytes": stat.st_size,
+                        "mtime_ns": stat.st_mtime_ns})
     # Legacy manifests measured the entire catalog, including system statistics.
     # Never silently relabel that as benchmark-table-specific storage.
     eligible = manifest.get("statistics_storage_scope") == "benchmark_tables"
     value = manifest.get("statistics_storage_bytes") if eligible else None
     return {"inference_artifact_mb": value / 1_000_000 if value is not None else None,
             "model_size_source": manifest.get("statistics_storage_source", POSTGRES_STATISTICS_SOURCE),
-            "statistics_storage_scope": manifest.get("statistics_storage_scope", "whole_database_catalog")}
+            "statistics_storage_scope": manifest.get("statistics_storage_scope", "whole_database_catalog"),
+            "statistics_fingerprint": manifest.get("statistics_fingerprint"),
+            "inference_metadata_sources": sources}

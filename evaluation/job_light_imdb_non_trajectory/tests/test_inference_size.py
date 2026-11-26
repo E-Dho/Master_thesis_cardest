@@ -139,9 +139,39 @@ class InferenceSizeTests(unittest.TestCase):
 
     def test_postgres_does_not_mislabel_whole_catalog_statistics(self):
         artifact = {"database_manifest": {"statistics_storage_bytes": 704512}}
-        self.assertIsNone(size.postgres_size(artifact)["inference_artifact_mb"])
+        self.assertIsNone(size.postgres_size(artifact, measurement_path=None)["inference_artifact_mb"])
         artifact["database_manifest"].update(statistics_storage_scope="benchmark_tables", statistics_storage_source="pg_statistic benchmark relations")
-        self.assertEqual(size.postgres_size(artifact)["inference_artifact_mb"], .704512)
+        self.assertEqual(size.postgres_size(artifact, measurement_path=None)["inference_artifact_mb"], .704512)
+
+    def test_postgres_uses_verified_benchmark_sidecar_and_binds_source(self):
+        path = self.file("postgres_statistics_size.json", json.dumps({
+            "statistics_storage_bytes": 48300,
+            "statistics_storage_scope": "benchmark_tables",
+            "statistics_storage_source": size.POSTGRES_STATISTICS_SOURCE,
+            "statistics_fingerprint": "recorded-sha256",
+            "verification": {"passed": True},
+        }).encode())
+        before = path.read_bytes(), path.stat().st_mtime_ns
+        report = size.postgres_size({"database_manifest": {"statistics_storage_bytes": 704512}},
+                                    measurement_path=path)
+        self.assertEqual(report["inference_artifact_mb"], .0483)
+        self.assertEqual(report["model_size_source"], size.POSTGRES_STATISTICS_SOURCE)
+        self.assertEqual(report["statistics_fingerprint"], "recorded-sha256")
+        self.assertEqual(report["inference_metadata_sources"], [{
+            "path": str(path), "bytes": len(before[0]), "mtime_ns": before[1]}])
+        self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
+        self.assertEqual(size.measurement_version("postgresql"), 2)
+
+    def test_postgres_rejects_unverified_or_wrong_scope_sidecar(self):
+        for scope, passed, value in (("whole_database_catalog", True, 704512),
+                                     ("benchmark_tables", False, 48300),
+                                     ("benchmark_tables", True, -1)):
+            with self.subTest(scope=scope, passed=passed, value=value):
+                path = self.file("postgres_statistics_size.json", json.dumps({
+                    "statistics_storage_scope": scope, "statistics_storage_bytes": value,
+                    "verification": {"passed": passed}}).encode())
+                with self.assertRaises(ValueError):
+                    size.postgres_size({}, measurement_path=path)
 
     def test_serialized_schemas_keep_the_loaded_mapping_type_and_factory(self):
         mapping = collections.defaultdict(list, {"factor": [1, 2]})
