@@ -744,6 +744,27 @@ def seeds_note(rows: list[dict]) -> str:
 OWN_TRAINING_HARDWARE: dict[str, dict[str, Any]] = {}
 
 
+# Labelling cost of MSCN's training queries per workload ({"job_light_ranges": {"labelling_seconds": s,
+# "source": ...}}), from final_comparison/mscn_labelling.json if present (set by main()).
+MSCN_LABELLING: dict[str, dict[str, Any]] = {}
+
+
+def mscn_labelling_note(rows: list[dict], workload: str) -> str:
+    """MSCN is query-driven: say where its training labels come from and what they cost."""
+    variants = {r.get("variant_id") for r in rows if r.get("method_id") == "mscn"}
+    if "published_job_light" in variants:
+        return ("MSCN: trained on the 100{,}000 labelled training queries published with MSCN "
+                "(labels and sample bitmaps precomputed); their labelling is not included.")
+    if "mscn_job_light_ranges_adapted" in variants:
+        record = MSCN_LABELLING.get(workload) or {}
+        seconds = record.get("labelling_seconds")
+        cost = (f", which took {seconds / 3600:.1f}\\,h and is not included above" if seconds
+                else "; this labelling is not included above")
+        return ("MSCN (adapted): its 100{,}000 range training queries (test-disjoint) were generated "
+                f"and labelled exactly with PostgreSQL COUNT(*){cost}.")
+    return ""
+
+
 TRAINING_LOGS = "/work_beegfs/sunip956/master_thesis_trajectories/slurm_logs/own_main_rare_off_*.out"
 
 
@@ -1600,6 +1621,7 @@ def training_table(rows: list[dict], workload: str, show_std: bool, data: DataSt
         (r"\OwnModelName{}: training up to step 11,000."
          if any(r.get("_build.training_record_is_selected_checkpoint") for r in rows) else ""),
         own_model_training_hardware_note(rows),
+        mscn_labelling_note(rows, workload),
         ("FOJ sampling: cumulative reservoir draw time."
          if any(r.get("_build.foj_cumulative_sampling") for r in rows) else ""),
         coverage_note(rows, data),
@@ -1828,6 +1850,9 @@ def main() -> None:
         _record_training_hardware(hardware_path)
     if hardware_path.is_file():
         OWN_TRAINING_HARDWARE.update(json.loads(hardware_path.read_text(encoding="utf-8")))
+    labelling_path = args.results_root / "final_comparison/mscn_labelling.json"
+    if labelling_path.is_file():
+        MSCN_LABELLING.update(json.loads(labelling_path.read_text(encoding="utf-8")))
 
     data = json.loads(args.comparison.read_text(encoding="utf-8"))
     results = data["results"]

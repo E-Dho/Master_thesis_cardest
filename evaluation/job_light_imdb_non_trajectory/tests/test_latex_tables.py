@@ -188,6 +188,21 @@ class LatexTablesTest(unittest.TestCase):
         ], "job_light_ranges")
         self.assertEqual([row["variant_id"] for row in rows], ["imdb_light_ranges_adapted"])
 
+    def test_mscn_labelling_note(self) -> None:
+        note = MODULE["mscn_labelling_note"]
+        published = [{"method_id": "mscn", "variant_id": "published_job_light"}]
+        adapted = [{"method_id": "mscn", "variant_id": "mscn_job_light_ranges_adapted"}]
+        self.assertIn("published with MSCN", note(published, "job_light"))
+        self.assertIn("not included above", note(adapted, "job_light_ranges"))
+        self.assertNotIn(",\\,h", note(adapted, "job_light_ranges"))
+        labelling = MODULE["MSCN_LABELLING"]
+        try:
+            labelling["job_light_ranges"] = {"labelling_seconds": 5 * 3600 + 360, "source": "sacct"}
+            self.assertIn("took 5.1\\,h", note(adapted, "job_light_ranges"))
+        finally:
+            labelling.clear()
+        self.assertEqual(note([{"method_id": "own_model", "variant_id": "x"}], "job_light"), "")
+
     def test_rare_aux_and_interim_rows_never_stand_in_for_the_rule_row(self) -> None:
         # Rare support off since 2026-11-25: the earlier rows are another model.
         legacy = {
