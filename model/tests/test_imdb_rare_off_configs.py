@@ -6,7 +6,8 @@ directory changed; the three ablation templates have rare support off and the sa
 validation section. Since 2026-11-26 every IMDB training uses the recipe of the
 POL/Porto mains (20,000 steps, no early stopping, checkpoint_best.pt by validation
 loss on fresh sampler batches every 250 steps); the evaluation configs point at
-checkpoint_best.pt of the new runs with the 7c156b2 inference code.
+checkpoint_best.pt of the new runs with the 3144098 inference code (7c156b2 plus cached
+literal lookups, identical estimates).
 """
 
 from __future__ import annotations
@@ -95,7 +96,9 @@ class ImdbRareOffConfigTest(unittest.TestCase):
             self.assertEqual(body.count(f"/joblight_evaluation/{run}/seed_{{seed}}/checkpoint_best.pt"), 7, name)
             self.assertNotIn("checkpoint_step_", body)
             self.assertNotIn("rare_aux", body)
-            self.assertIn("revision: 7c156b247031d7f5dfbd96e812f111abe14a75f2", text)
+            self.assertIn("revision: 314409871d6b4815c0457fd6464c7e69cf6ab7d8", text)
+            self.assertEqual(body.count("314409871d6b4815c0457fd6464c7e69cf6ab7d8"), 3, name)
+            self.assertNotIn("7c156b247031d7f5dfbd96e812f111abe14a75f2", body)
             self.assertIn(f"seeds: {seeds}", text)
             self.assertIn(f"variant_id: {variant}\n", text)
 
