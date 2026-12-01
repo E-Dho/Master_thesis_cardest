@@ -43,6 +43,9 @@ class DataShiftConfigTest(unittest.TestCase):
                 restored = body.replace(f"{B}/joblight_evaluation/own_model_data_shift/{split}_{kind}/seed_{{seed}}",
                                         f"{B}/joblight_evaluation/own_model_job_light_ranges_rare_aux_20k/seed_{{seed}}")
                 restored = restored.replace(f"checkpoint_step_{step}.pt", "checkpoint_step_11000.pt")
+                # since 2026-11-26 every variant evaluates checkpoint_best.pt (selection by validation loss)
+                self.assertNotIn("checkpoint_step_", body)
+                restored = restored.replace("checkpoint_best.pt", "checkpoint_step_11000.pt")
                 restored = restored.replace(f" --refresh-join-cardinality {data}/prepared/subset.json", "")
                 restored = restored.replace(f"{data}/job_light_ranges_subset.csv",
                                             f"{B}/external/distjoin/queries/job-light-ranges.csv")
@@ -53,7 +56,7 @@ class DataShiftConfigTest(unittest.TestCase):
                 self.assertTrue(all(b.startswith(allowed) for _a, b in changed), (split, variant, changed))
                 self.assertIn(f"variant_id: data_shift_{split}_{variant}\n", body)
                 self.assertIn("seeds: [0]\n", body)
-                corrected = "7c156b247031d7f5dfbd96e812f111abe14a75f2"  # inference code of the rule row
+                corrected = "314409871d6b4815c0457fd6464c7e69cf6ab7d8"  # 7c156b2 (rule row) plus cached literal lookups
                 self.assertIn(f"    PYTHONPATH: {B}/external/master_thesis_cardest_{corrected}\n", body)
                 # the adapter checks source.revision against the checkout's HEAD: a checkout pinned to it
                 self.assertIn(f"  checkout_path: {B}/external/master_thesis_cardest_{corrected}\n", body)

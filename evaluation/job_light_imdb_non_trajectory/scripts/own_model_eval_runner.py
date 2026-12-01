@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from model.scripts import evaluate_job_light_queries as _queries
 from model.scripts.evaluate_job_light_queries import eval_query, parse_query
 from model.src.data.schema import ModelMetadata
 from model.src.inference.estimator import OnePassEstimator
@@ -48,6 +49,10 @@ def main() -> int:
     vocabularies = PredicateVocabularies.from_json_dict(payload["predicate_vocabularies"], metadata)
     wrapped = TorchDistributionModel(model, metadata, vocabularies, device=str(device))
     estimator = OnePassEstimator(wrapped, metadata)
+    # Inference revisions with cached literal lookups build them here, at model load;
+    # older ones scan the domains per query (the warmup pass precedes timing either way).
+    prepare = getattr(_queries, "prepare_domain_lookups", None)
+    prepared_columns = prepare(metadata) if prepare is not None else None
     queries = [
         (query_id, *parse_query(line))
         for query_id, line in enumerate(args.queries.read_text(encoding="utf-8").splitlines())
@@ -56,7 +61,7 @@ def main() -> int:
 
     if session is not None:
         session.configure_torch(torch)
-        session.note(query_count=len(queries))
+        session.note(query_count=len(queries), prepared_lookup_columns=prepared_columns)
         session.verify("pre_timing")
     measured = timing.measured(session, "own_model_workload")
     measured.__enter__()
