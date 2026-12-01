@@ -35,6 +35,22 @@ class PortoMainLogWidthGateConfigTest(unittest.TestCase):
         main["rare_support"]["enabled"] = main["rare_auxiliary"]["enabled"] = True
         self.assertEqual(main, evaluated)
 
+    def test_seed_configs_differ_only_in_the_seeds_and_the_output_directory(self) -> None:
+        # Porto trains three seeds like POL (decided 2026-12-01)
+        main = load_simple_yaml(str(MAIN))
+        for seed in (1, 2):
+            config = load_simple_yaml(str(CONFIGS / f"porto_main_log_width_gate_seed{seed}.yaml"))
+            validate_config(config)
+            self.assertEqual(config["training"].pop("seed"), seed)
+            self.assertEqual(config["predicate_generation"].pop("seed"), seed)
+            self.assertEqual(config["logging"].pop("output_directory"),
+                             f"model/runs/porto_main_log_width_gate_seed{seed}")
+            expected = load_simple_yaml(str(MAIN))
+            expected["training"].pop("seed"), expected["predicate_generation"].pop("seed")
+            expected["logging"].pop("output_directory")
+            self.assertEqual(config, expected)
+        self.assertEqual((main["training"]["seed"], main["predicate_generation"]["seed"]), (0, 0))
+
     def test_no_porto_ablation_configs_left(self) -> None:
         self.assertEqual(sorted(CONFIGS.glob("porto_ablation_*.yaml")), [])
 
