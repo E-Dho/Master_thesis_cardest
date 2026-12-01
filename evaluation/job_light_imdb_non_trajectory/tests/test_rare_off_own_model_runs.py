@@ -49,8 +49,13 @@ class RuleConfigTest(unittest.TestCase):
             for text in _commands(config) + [config["artifacts"]["checkpoint_template"]]:
                 self.assertIn("checkpoint_best.pt", text)
                 self.assertNotIn("checkpoint_step_", text)
-            # same inference code and timing protocol as the earlier rule rows
-            self.assertEqual(config["source"]["revision"], "7c156b247031d7f5dfbd96e812f111abe14a75f2")
+            # inference code: 7c156b2 plus cached literal lookups; the timing protocol of the earlier rule rows
+            self.assertEqual(config["source"]["revision"], "314409871d6b4815c0457fd6464c7e69cf6ab7d8")
+            environment = config["adapter"]["environment"]
+            self.assertEqual(environment["OWN_MODEL_SOURCE_REVISION"], "314409871d6b4815c0457fd6464c7e69cf6ab7d8")
+            self.assertEqual(environment["OWN_MODEL_SOURCE"], config["source"]["checkout_path"])
+            self.assertTrue(environment["PYTHONPATH"].startswith(config["source"]["checkout_path"] + ":"))
+            self.assertTrue(config["source"]["checkout_path"].endswith("314409871d6b4815c0457fd6464c7e69cf6ab7d8"))
             self.assertEqual(config["timing"]["profiles"], ["cpu_1core", "gpu_single_query"])
             self.assertTrue(config["adapter"]["timing_commands"]["cpu_1core"].endswith("--device cpu"))
             self.assertTrue(config["adapter"]["timing_commands"]["gpu_single_query"].endswith("--device cuda"))
