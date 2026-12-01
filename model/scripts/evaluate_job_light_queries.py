@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from math import exp, log
 from pathlib import Path
@@ -185,12 +186,7 @@ def parse_query(line: str) -> tuple[set[str], list[RawPredicate], int]:
 
 
 def comparable_domain_values(column: Any) -> list[Any]:
-    values = []
-    for value in column.domain:
-        if isinstance(value, str) and value.startswith("__"):
-            continue
-        values.append(value)
-    return values
+    return list(_column_lookup(column).comparable)
 
 
 def matching_domain_value(domain: tuple[Any, ...], literal: Any) -> Any:
@@ -198,6 +194,128 @@ def matching_domain_value(domain: tuple[Any, ...], literal: Any) -> Any:
         if value == literal:
             return value
     return _MISSING
+
+
+_SCALAR_TYPES = frozenset((int, float, bool, str, type(None)))
+
+
+class _ColumnLookup:
+    """Per-column lookups for literal translation, built once per column.
+
+    The literal translation used to scan the whole domain per predicate (a copy of
+    the comparable values, a linear equality search, comprehensions for the range
+    candidates), inside the timed query path. These lookups give the same answers:
+    - ``equal``: the first domain value == literal (dict from value to the first
+      equal domain value; a linear scan if a value or the literal is unhashable);
+    - ``comparable_with``: whether the old type check over the comparable values
+      raises TypeError (cached per literal type when the domain holds plain scalars);
+    - ``min_greater`` / ``max_less``: min/max of the candidates by bisect on the
+      stably sorted comparable values (NaN excluded: it never satisfies a
+      comparison); among equal values the first in domain order wins, as with
+      min()/max(); None if there is no candidate;
+    - ``all_at_least`` / ``all_at_most``: all(v >= t) / all(v <= t) over the
+      comparable values.
+    """
+
+    def __init__(self, column: Any) -> None:
+        self.column = column
+        self.domain = column.domain
+        self.comparable = tuple(
+            value for value in self.domain if not (isinstance(value, str) and value.startswith("__"))
+        )
+        try:
+            first: dict[Any, Any] | None = {}
+            for value in self.domain:
+                if value != value:  # NaN: == never matches it, but a dict would by identity
+                    continue
+                first.setdefault(value, value)
+        except TypeError:
+            first = None
+        self._first = first
+        self._comparable_types: dict[type, bool] = {}
+        # For these types whether two values can be ordered depends only on their types,
+        # so the TypeError check can be cached per literal type; otherwise it runs per call.
+        self._type_determined = all(type(value) in _SCALAR_TYPES for value in self.comparable)
+        self.has_nan = any(value != value for value in self.comparable)
+        ordered = [value for value in self.comparable if value == value]
+        try:
+            ordered.sort()
+        except TypeError:
+            self.sorted_values: list[Any] | None = None
+        else:
+            self.sorted_values = ordered
+
+    def equal(self, literal: Any) -> Any:
+        if self._first is not None:
+            try:
+                return self._first.get(literal, _MISSING)
+            except TypeError:
+                pass
+        return matching_domain_value(self.domain, literal)
+
+    def comparable_with(self, literal: Any) -> bool:
+        kind = type(literal)
+        cacheable = self._type_determined and kind in _SCALAR_TYPES
+        known = self._comparable_types.get(kind) if cacheable else None
+        if known is None:
+            try:
+                _ = [value for value in self.comparable if value == literal or value < literal or value > literal]
+                known = True
+            except TypeError:
+                known = False
+            if cacheable:
+                self._comparable_types[kind] = known
+        return known
+
+    def _first_of_group(self, index: int) -> Any:
+        values = self.sorted_values
+        return values[bisect_left(values, values[index])]
+
+    def min_greater(self, literal: Any, *, inclusive: bool) -> Any:
+        values = self.sorted_values
+        if literal != literal:
+            return None
+        index = bisect_left(values, literal) if inclusive else bisect_right(values, literal)
+        return values[index] if index < len(values) else None
+
+    def max_less(self, literal: Any, *, inclusive: bool) -> Any:
+        values = self.sorted_values
+        if literal != literal:
+            return None
+        index = (bisect_right(values, literal) if inclusive else bisect_left(values, literal)) - 1
+        return self._first_of_group(index) if index >= 0 else None
+
+    def all_at_least(self, threshold: Any) -> bool:
+        if not self.comparable:
+            return True
+        return not self.has_nan and bool(self.sorted_values) and self.sorted_values[0] >= threshold
+
+    def all_at_most(self, threshold: Any) -> bool:
+        if not self.comparable:
+            return True
+        return not self.has_nan and bool(self.sorted_values) and self.sorted_values[-1] <= threshold
+
+
+_COLUMN_LOOKUPS: dict[int, _ColumnLookup] = {}
+
+
+def _column_lookup(column: Any) -> _ColumnLookup:
+    cached = _COLUMN_LOOKUPS.get(id(column))
+    if cached is None or cached.column is not column:
+        cached = _ColumnLookup(column)
+        _COLUMN_LOOKUPS[id(column)] = cached
+    return cached
+
+
+def prepare_domain_lookups(metadata: ModelMetadata) -> int:
+    """Build the lookups of every data column now (at model load, outside query timing)."""
+
+    count = 0
+    for column in metadata.columns:
+        if column.kind == ColumnKind.DATA:
+            _column_lookup(column)
+            count += 1
+    return count
 
 
 def build_token(metadata: ModelMetadata, predicate: RawPredicate) -> TokenBuild:
@@ -209,16 +327,41 @@ def build_token(metadata: ModelMetadata, predicate: RawPredicate) -> TokenBuild:
         return TokenBuild(None, unsupported=f"non_data_predicate:{predicate.column}")
     op = OP_MAP[predicate.op]
     literal = predicate.literal
-    domain = comparable_domain_values(column)
+    lookup = _column_lookup(column)
     if op == PredicateOp.EQUAL:
-        canonical = matching_domain_value(column.domain, literal)
+        canonical = lookup.equal(literal)
         if canonical is _MISSING:
             return TokenBuild(None, zero=True, missing_column=predicate.column)
         return TokenBuild(PredicateToken.equal(canonical))
-    try:
-        _ = [value for value in domain if value == literal or value < literal or value > literal]
-    except TypeError:
+    if not lookup.comparable_with(literal):
         return TokenBuild(None, unsupported=f"type_mismatch:{predicate.column}")
+    if lookup.sorted_values is None:
+        return _build_range_token_by_scan(list(lookup.comparable), op, literal, predicate)
+    if op in (PredicateOp.GREATER_THAN, PredicateOp.GREATER_EQUAL):
+        threshold = lookup.min_greater(literal, inclusive=op == PredicateOp.GREATER_EQUAL)
+        if threshold is None:
+            return TokenBuild(None, zero=True, missing_column=predicate.column)
+        if lookup.all_at_least(threshold):
+            return TokenBuild(None, all_values=True)
+        return TokenBuild(PredicateToken(PredicateOp.GREATER_EQUAL, value=threshold))
+    if op in (PredicateOp.LESS_THAN, PredicateOp.LESS_EQUAL):
+        threshold = lookup.max_less(literal, inclusive=op == PredicateOp.LESS_EQUAL)
+        if threshold is None:
+            return TokenBuild(None, zero=True, missing_column=predicate.column)
+        if lookup.all_at_most(threshold):
+            return TokenBuild(None, all_values=True)
+        return TokenBuild(PredicateToken(PredicateOp.LESS_EQUAL, value=threshold))
+    return TokenBuild(None, unsupported=f"unsupported_op:{predicate.op}")
+
+
+def _build_range_token_by_scan(
+    domain: list[Any],
+    op: PredicateOp,
+    literal: Any,
+    predicate: RawPredicate,
+) -> TokenBuild:
+    """The original scan (kept for domains whose values cannot be sorted)."""
+
     if op == PredicateOp.GREATER_THAN:
         candidates = [value for value in domain if value > literal]
         if not candidates:
@@ -357,7 +500,7 @@ def eval_query_native(
         if any(predicate.op == "=" for predicate in col_preds):
             for predicate in col_preds:
                 if predicate.op == "=":
-                    canonical = matching_domain_value(column.domain, predicate.literal)
+                    canonical = _column_lookup(column).equal(predicate.literal)
                     if canonical is _MISSING:
                         missing.append(column_name)
                     break
