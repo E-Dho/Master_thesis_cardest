@@ -65,6 +65,12 @@ class _DomainInfo:
 
 
 _COMPARABLE_DOMAIN_CACHE: dict[int, _DomainInfo] = {}
+# id(domain) -> (domain, {value: first equal domain value} or None if a value is unhashable);
+# the domain is kept so that a reused id is detected
+_EQUAL_LITERAL_CACHE: dict[int, tuple[tuple[Any, ...], dict[Any, Any] | None]] = {}
+# id(domain) -> (domain, the maximum _zero_support_data_token uses for unsorted domains)
+_ZERO_SUPPORT_MAXIMUM_CACHE: dict[int, tuple[tuple[Any, ...], Any]] = {}
+_NO_LITERAL = object()
 
 
 @dataclass(frozen=True)
@@ -633,9 +639,9 @@ def _canonical_data_token(
     if token.op == PredicateOp.WILDCARD:
         return token
     if token.op == PredicateOp.EQUAL:
-        for literal in domain:
-            if literal == token.value:
-                return PredicateToken.equal(literal)
+        literal = _first_equal_literal(domain, token.value)
+        if literal is not _NO_LITERAL:
+            return PredicateToken.equal(literal)
         return _zero_support_data_token(domain)
     if token.op == PredicateOp.RANGE:
         if _contains_literal(domain, token.value) and _contains_literal(domain, token.upper):
@@ -680,6 +686,40 @@ def _canonical_data_token(
     return token
 
 
+def _first_equal_literal(domain: tuple[Any, ...], value: Any) -> Any:
+    """The first domain value == ``value`` (sentinels included), else ``_NO_LITERAL``.
+
+    Was a scan of the whole domain per equality predicate inside the timed query
+    path; now a dict built once per domain object. Same answer: the dict keeps the
+    first value of each group of equal values (setdefault in domain order); NaN is
+    left out because == never matches it while a dict would match the same object;
+    unhashable values or literals fall back to the scan.
+    """
+
+    entry = _EQUAL_LITERAL_CACHE.get(id(domain))
+    if entry is None or entry[0] is not domain:
+        first: dict[Any, Any] | None = {}
+        try:
+            for literal in domain:
+                if literal != literal:
+                    continue
+                first.setdefault(literal, literal)
+        except TypeError:
+            first = None
+        entry = (domain, first)
+        _EQUAL_LITERAL_CACHE[id(domain)] = entry
+    first = entry[1]
+    if first is not None:
+        try:
+            return first.get(value, _NO_LITERAL)
+        except TypeError:
+            pass
+    for literal in domain:
+        if literal == value:
+            return literal
+    return _NO_LITERAL
+
+
 def _comparable_domain(domain: tuple[Any, ...]) -> tuple[Any, ...]:
     info = _domain_info(domain)
     return info.values[info.start : info.end]
@@ -688,7 +728,7 @@ def _comparable_domain(domain: tuple[Any, ...]) -> tuple[Any, ...]:
 def _domain_info(domain: tuple[Any, ...]) -> _DomainInfo:
     key = id(domain)
     cached = _COMPARABLE_DOMAIN_CACHE.get(key)
-    if cached is not None:
+    if cached is not None and cached.values is domain:
         return cached
     start = 0
     end = len(domain)
@@ -839,10 +879,15 @@ def _zero_support_data_token(domain: tuple[Any, ...]) -> PredicateToken:
     if info.sorted_state:
         maximum = info.values[info.end - 1]
     else:
-        try:
-            maximum = max(info.values[index] for index in range(info.start, info.end))
-        except TypeError:
-            maximum = info.values[info.end - 1]
+        entry = _ZERO_SUPPORT_MAXIMUM_CACHE.get(id(domain))
+        if entry is None or entry[0] is not domain:
+            try:
+                maximum = max(info.values[index] for index in range(info.start, info.end))
+            except TypeError:
+                maximum = info.values[info.end - 1]
+            entry = (domain, maximum)
+            _ZERO_SUPPORT_MAXIMUM_CACHE[id(domain)] = entry
+        maximum = entry[1]
     return PredicateToken(PredicateOp.GREATER_THAN, value=maximum)
 
 
