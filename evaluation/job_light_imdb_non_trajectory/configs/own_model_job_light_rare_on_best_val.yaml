@@ -1,0 +1,29 @@
+# JOB-light own-model row with rare support ON (decided 2026-12-02: IMDB reports rare
+# support off and on). Identical to own_model_job_light_rare_off_best_val.yaml except the variant,
+# the display name and the trained runs: model/slurm/job_light_main_rare_on.sbatch
+# (model/imdb-ablations 4a8a538; rare support and its auxiliary batch on, otherwise the
+# same recipe), checkpoint_best.pt of training seeds 0-2.
+extends: own_model_job_light_step_11000.yaml
+
+experiment:
+  variant_id: rare_on_best_val
+  display_name: Own model best validation checkpoint (rare support on)
+artifacts:
+  checkpoint_template: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/checkpoint_best.pt
+  training_config_template: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/training_config.yaml
+adapter:
+  environment:
+    OWN_MODEL_SOURCE: /work_beegfs/sunip956/master_thesis_trajectories/external/master_thesis_cardest_314409871d6b4815c0457fd6464c7e69cf6ab7d8
+    OWN_MODEL_SOURCE_REVISION: 314409871d6b4815c0457fd6464c7e69cf6ab7d8
+    PYTHONPATH: /work_beegfs/sunip956/master_thesis_trajectories/external/master_thesis_cardest_314409871d6b4815c0457fd6464c7e69cf6ab7d8:/work_beegfs/sunip956/master_thesis_trajectories/Master_thesis_cardest_joblight_evaluation
+  prepare_command: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py prepare --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory}
+  smoke_command: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py smoke --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory} --queries /work_beegfs/sunip956/master_thesis_trajectories/external/neurocard/neurocard/queries/job-light.csv --query-limit {query_limit} --warmup-passes 0 --repetitions 1 --device cpu
+  build_command: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py build --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory}
+  evaluate_command: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py evaluate --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory} --queries {queries_csv} --predictions {predictions_csv} --latencies {latency_csv} --warmup-passes 1 --repetitions 10 --device cpu
+  timing_commands:
+    cpu_1core: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py evaluate --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory} --queries {queries_csv} --predictions {predictions_csv} --latencies {latency_csv} --warmup-passes 1 --repetitions 10 --device cpu
+    gpu_single_query: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py evaluate --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory} --queries {queries_csv} --predictions {predictions_csv} --latencies {latency_csv} --warmup-passes 1 --repetitions 10 --device cuda
+source:
+  url: https://github.com/E-Dho/Master_thesis_cardest.git
+  revision: 314409871d6b4815c0457fd6464c7e69cf6ab7d8
+  checkout_path: /work_beegfs/sunip956/master_thesis_trajectories/external/master_thesis_cardest_314409871d6b4815c0457fd6464c7e69cf6ab7d8

@@ -117,6 +117,37 @@ OWN_MODEL_VARIANTS = {
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_off_20k/seed_2/training_summary.json",
         ),
     },
+    # Second own-model row per workload (decided 2026-12-02): the same recipe with rare
+    # support on (model/slurm/job_light_main_rare_on.sbatch). Shown next to the rare-off
+    # rule row once the table code lists both (not yet: prepare_rows keeps only the rule row).
+    "rare_on_best_val": {
+        "label": r"\OwnModelName{} (rare support on)",
+        "selection_order": 1,
+        "checkpoint_paths": (
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_0/checkpoint_best.pt",
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_1/checkpoint_best.pt",
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_2/checkpoint_best.pt",
+        ),
+        "training_summaries": (
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_0/training_summary.json",
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_1/training_summary.json",
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_2/training_summary.json",
+        ),
+    },
+    "rare_on_content_best_val": {
+        "label": r"\OwnModelName{} (rare support on)",
+        "selection_order": 1,
+        "checkpoint_paths": (
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_0/checkpoint_best.pt",
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_1/checkpoint_best.pt",
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_2/checkpoint_best.pt",
+        ),
+        "training_summaries": (
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_0/training_summary.json",
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_1/training_summary.json",
+            "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_2/training_summary.json",
+        ),
+    },
     "duet_neurocard_distjoin_rare_aux_rule_step_11000_corrected_model_code": {
         "label": r"\OwnModelName{}",
         "selection_order": 0,
