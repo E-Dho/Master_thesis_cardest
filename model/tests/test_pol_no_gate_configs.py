@@ -34,6 +34,13 @@ class PolNoGateConfigTest(unittest.TestCase):
         main["logging"].pop("output_directory"), diag["logging"].pop("output_directory")
         self.assertEqual(main, diag)
 
+    def test_kiel_timing_config_differs_only_in_the_output_directory(self) -> None:
+        main = load_simple_yaml(str(CONFIGS / "pol_main_no_gate_seed0.yaml"))
+        timing = load_simple_yaml(str(CONFIGS / "pol_main_no_gate_seed0_kiel_timing.yaml"))
+        self.assertEqual(timing["logging"].pop("output_directory"), "model/runs/pol_main_no_gate_seed0_kiel_timing")
+        main["logging"].pop("output_directory")
+        self.assertEqual(timing, main)
+
 
 if __name__ == "__main__":
     unittest.main()
