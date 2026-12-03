@@ -42,6 +42,12 @@ case "$WORKLOAD" in
     ;;
   *) echo "unknown WORKLOAD $WORKLOAD" >&2; exit 2 ;;
 esac
+# Optional suffix for a separate run directory, e.g. RUN_DIR_SUFFIX=_kiel_timing for the
+# training-time runs on Kiel (2026-12-03); unset = the evaluated run directory.
+case "${RUN_DIR_SUFFIX:-}" in
+  ""|_kiel_timing) RUN_DIR=${RUN_DIR/\/seed_${SEED}/${RUN_DIR_SUFFIX:-}\/seed_${SEED}} ;;
+  *) echo "RUN_DIR_SUFFIX must be empty or _kiel_timing; received $RUN_DIR_SUFFIX" >&2; exit 2 ;;
+esac
 STEPS=20000; PATIENCE=0; PLANNING=20000
 CONFIG=$RUN_DIR/training_config.yaml
 STARTUP=$RUN_DIR/startup_check_${SLURM_JOB_ID:-manual}

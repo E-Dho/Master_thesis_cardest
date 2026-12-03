@@ -47,5 +47,21 @@ class ImdbRareOnTest(unittest.TestCase):
         self.assertIn("STEPS=20000; PATIENCE=0; PLANNING=20000", on)
 
 
+    def test_optional_kiel_timing_suffix(self) -> None:
+        import subprocess
+        for name in ("job_light_main_rare_off.sbatch", "job_light_main_rare_on.sbatch"):
+            text = (SCRIPTS / name).read_text()
+            start = text.index('case "${RUN_DIR_SUFFIX:-}" in')
+            block = text[start:text.index("esac", start) + 4]
+            for suffix, expected in (("", "/r/own_model_x_20k/seed_2"), ("_kiel_timing", "/r/own_model_x_20k_kiel_timing/seed_2"),
+                                     ("_other", None)):
+                script = f"set -euo pipefail\nSEED=2\nRUN_DIR=/r/own_model_x_20k/seed_2\nRUN_DIR_SUFFIX={suffix}\n{block}\necho $RUN_DIR\n"
+                result = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+                if expected is None:
+                    self.assertEqual(result.returncode, 2, name)
+                else:
+                    self.assertEqual(result.stdout.strip(), expected, (name, suffix))
+
+
 if __name__ == "__main__":
     unittest.main()
