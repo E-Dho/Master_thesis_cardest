@@ -26,6 +26,13 @@ class PortoNoGateConfigTest(unittest.TestCase):
             gated["logging"]["output_directory"] = free["logging"]["output_directory"]
             self.assertEqual(free, gated, free_name)
 
+    def test_kiel_timing_config_differs_only_in_the_output_directory(self) -> None:
+        main = load_simple_yaml(str(CONFIGS / "porto_main_no_gate.yaml"))
+        timing = load_simple_yaml(str(CONFIGS / "porto_main_no_gate_kiel_timing.yaml"))
+        self.assertEqual(timing["logging"].pop("output_directory"), "model/runs/porto_main_no_gate_kiel_timing")
+        main["logging"].pop("output_directory")
+        self.assertEqual(timing, main)
+
 
 if __name__ == "__main__":
     unittest.main()
