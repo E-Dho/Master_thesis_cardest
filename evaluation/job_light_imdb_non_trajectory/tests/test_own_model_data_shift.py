@@ -54,9 +54,19 @@ class DataShiftConfigTest(unittest.TestCase):
                 evaluate = re.search(r"(?m)^  evaluate_command: .*$", restored).group(0)
                 self.assertTrue(evaluate.endswith("--device cpu"), evaluate)
                 restored = restored.replace(evaluate, evaluate[: -len("--device cpu")] + "--device cuda")
+                cpu_timing = ("  device: cpu\n  synchronize_cuda: false\n"
+                              "  comparison_basis: neural_cpu_inference_with_gpu_supplement\n")
+                self.assertIn("timing:\n" + cpu_timing, restored)
+                self.assertIn("  primary_profile: cpu_1core\n", restored)
+                restored = restored.replace(cpu_timing, "  device: cuda\n  synchronize_cuda: true\n"
+                                            "  comparison_basis: neural_gpu_inference_with_cpu_supplement\n")
+                restored = restored.replace("  primary_profile: cpu_1core\n", "  primary_profile: gpu_single_query\n")
                 restored = "\n".join(line for line in restored.splitlines()
-                                     if not line.startswith("  # Accuracy on CPU (2026-12-04)")
-                                     and not line.startswith("  # same model and code, float results")) + "\n"
+                                     if not line.startswith(("  # Accuracy on CPU (2026-12-04)",
+                                                             "  # same model and code, float results",
+                                                             "# Primary timing device CPU as well (2026-12-04)",
+                                                             "# timing.device, and the accuracy pass now runs on CPU",
+                                                             "# the timing keys are not part of the accuracy hash"))) + "\n"
                 self.assertEqual(len(restored.splitlines()), len(reference.splitlines()))
                 changed = [(a, b) for a, b in zip(reference.splitlines(), restored.splitlines()) if a != b]
                 allowed = ("  variant_id:", "  display_name:", "  seeds:", "  revision:", "  checkout_path:", "    PYTHONPATH:")
