@@ -16,9 +16,11 @@ ROOT=/work_beegfs/sunip956/master_thesis_trajectories
 REPO=${REPO:?set REPO to a checkout of model/imdb-ablations}
 PYTHON=/work_beegfs/sunip956/micromamba/envs/geo-mlp/bin/python
 SEED=${SEED:?set SEED to 0, 1, or 2}
-ABLATION=${ABLATION:?set ABLATION to imdb_ablation_no_native_ranges, imdb_ablation_embed_input or imdb_ablation_direct_io_off}
+ABLATION=${ABLATION:?set ABLATION to imdb_ablation_no_native_ranges, imdb_ablation_embed_input or imdb_ablation_direct_io_off (optionally with suffix _rare_on)}
+# *_rare_on (2026-12-04): the same ablation with rare support and its auxiliary batch on.
 case "$ABLATION" in
   imdb_ablation_no_native_ranges|imdb_ablation_embed_input|imdb_ablation_direct_io_off) ;;
+  imdb_ablation_no_native_ranges_rare_on|imdb_ablation_embed_input_rare_on|imdb_ablation_direct_io_off_rare_on) ;;
   *) echo "unknown ABLATION $ABLATION" >&2; exit 2 ;;
 esac
 
@@ -109,6 +111,10 @@ assert validation["enabled"] is True and validation["interval_steps"] == 250
 assert validation["fresh_sampler_batches"] == 4 and validation["batch_size"] == 2048
 assert validation["selection_metric"] == "validation_weighted_nll" and validation["minimize"] is True
 ablation = sys.argv[6]
+rare_on = ablation.endswith("_rare_on")
+ablation = ablation.removesuffix("_rare_on")
+assert config["rare_support"]["enabled"] is rare_on
+assert config["rare_auxiliary"]["enabled"] is rare_on
 pg, enc, model = config["predicate_generation"], config["predicate_encoding"], config["model"]
 expected = {
     "imdb_ablation_no_native_ranges": (False, 0.0, "duet_binary", "two_slot_binary_duet", True),

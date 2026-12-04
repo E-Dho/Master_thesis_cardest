@@ -55,7 +55,7 @@ class ImdbRareOffConfigTest(unittest.TestCase):
             self.assertEqual(_normalized(config), _normalized(reference), main)
 
     def test_ablation_templates_have_rare_support_off(self) -> None:
-        ablations = sorted(CONFIGS.glob("imdb_ablation_*.yaml"))
+        ablations = sorted(p for p in CONFIGS.glob("imdb_ablation_*.yaml") if not p.stem.endswith("_rare_on"))
         self.assertEqual(len(ablations), 3)
         for path in ablations:
             config = load_simple_yaml(str(path))
@@ -64,7 +64,7 @@ class ImdbRareOffConfigTest(unittest.TestCase):
 
     def test_every_imdb_template_selects_by_validation_loss(self) -> None:
         names = ["imdb_main_job_light_ranges_rare_off.yaml", "imdb_main_job_light_rare_off.yaml"] + [
-            path.name for path in sorted(CONFIGS.glob("imdb_ablation_*.yaml"))]
+            path.name for path in sorted(CONFIGS.glob("imdb_ablation_*.yaml")) if not path.stem.endswith("_rare_on")]
         self.assertEqual(len(names), 5)
         for name in names:
             config = load_simple_yaml(str(CONFIGS / name))
