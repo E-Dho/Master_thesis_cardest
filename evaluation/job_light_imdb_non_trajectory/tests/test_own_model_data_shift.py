@@ -50,6 +50,13 @@ class DataShiftConfigTest(unittest.TestCase):
                 restored = restored.replace(f"{data}/job_light_ranges_subset.csv",
                                             f"{B}/external/distjoin/queries/job-light-ranges.csv")
                 restored = restored.replace(f"  job_light_ranges_subset_{split}:\n", "  job_light_ranges:\n")
+                # since 2026-12-04 accuracy runs on CPU (like the JOB-light rows); timing profiles unchanged
+                evaluate = re.search(r"(?m)^  evaluate_command: .*$", restored).group(0)
+                self.assertTrue(evaluate.endswith("--device cpu"), evaluate)
+                restored = restored.replace(evaluate, evaluate[: -len("--device cpu")] + "--device cuda")
+                restored = "\n".join(line for line in restored.splitlines()
+                                     if not line.startswith("  # Accuracy on CPU (2026-12-04)")
+                                     and not line.startswith("  # same model and code, float results")) + "\n"
                 self.assertEqual(len(restored.splitlines()), len(reference.splitlines()))
                 changed = [(a, b) for a, b in zip(reference.splitlines(), restored.splitlines()) if a != b]
                 allowed = ("  variant_id:", "  display_name:", "  seeds:", "  revision:", "  checkout_path:", "    PYTHONPATH:")
