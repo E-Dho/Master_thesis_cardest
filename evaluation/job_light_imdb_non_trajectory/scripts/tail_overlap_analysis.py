@@ -164,6 +164,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--own-label", action="append", default=[], help="label per --own, in order")
     parser.add_argument("--foj", required=True, type=Path, help="FOJ sampling n=1,000,000 aggregate comparison.json")
     parser.add_argument("--other", action="append", default=[], help="NAME=aggregate comparison.json (unrounded estimates)")
+    parser.add_argument("--other-raw", action="append", default=[],
+                        help="NAME=aggregate comparison.json of a run whose estimated_cardinality is already "
+                             "unrounded (e.g. NeuroCard CPU run 22306446)")
     parser.add_argument("--results-root", type=Path)
     parser.add_argument("--output", required=True, type=Path, help="prefix of .json and .md")
     args = parser.parse_args(argv)
@@ -176,6 +179,9 @@ def main(argv: list[str] | None = None) -> int:
     for item in args.other:
         name, _, path = item.partition("=")
         others[name] = seed_predictions(Path(path), args.results_root, unrounded=True)
+    for item in args.other_raw:
+        name, _, path = item.partition("=")
+        others[name] = seed_predictions(Path(path), args.results_root)
     report = analyse(own, foj, others)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     Path(f"{args.output}.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
