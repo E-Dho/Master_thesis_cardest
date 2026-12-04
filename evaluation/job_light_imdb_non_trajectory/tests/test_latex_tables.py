@@ -746,6 +746,13 @@ class LatexTablesTest(unittest.TestCase):
         finally:
             runtime["SUB_ONE_COUNTS"].clear()
         self.assertIn("counted in a separate run without rounding (three seeds)", table)
+        runtime["SUB_ONE_COUNTS"]["neurocard/native_resmade_job_light_ranges_8000psamples/job_light_ranges"] = {
+            "counts": [3, 2, 4], "kind": "rounded_up_at_most_one"}
+        try:
+            table = MODULE["qerror_table"](rows, "job_light_ranges", "smoothed_q_error", True, MODULE["DataStore"]())
+        finally:
+            runtime["SUB_ONE_COUNTS"].clear()
+        self.assertIn("round up to at most one row (three seeds)", table)
         key = "job_light_ranges/qerror_smoothed/neurocard/native_resmade_job_light_ranges_8000psamples/estimates_below_one"
         self.assertIn(key, store.values)
 

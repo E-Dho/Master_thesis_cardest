@@ -940,8 +940,11 @@ def own_model_single_run_note(rows: list[dict]) -> str:
 # --------------------------------------------------------------------------- #
 
 
-# Est. < 1 of a rounding estimator counted in a separate run without rounding
-# (--sub-one-counts): {"<method>/<variant>/<workload>": {"counts": [per seed], "source": "..."}}.
+# Est. < 1 of a rounding estimator (--sub-one-counts; default final_comparison/sub_one_counts.json,
+# written by scripts/collect_sub_one_counts.py):
+# {"<method>/<variant>/<workload>": {"counts": [per seed], "kind": ..., "sources": [...]}}, kind
+# "unrounded_run" (a separate run without rounding) or "rounded_up_at_most_one" (estimates that
+# round up to at most one row, i.e. raw estimate <= 1, from the evaluated runs).
 SUB_ONE_COUNTS: dict[str, dict[str, Any]] = {}
 
 
@@ -975,12 +978,19 @@ def sub_one_separate_run_note(rows: list[dict]) -> str:
             and r.get("unrounded_estimate_count.mean") != r.get("query_count.mean")]
     if not used:
         return ""
-    names = sorted({row_label(r) for r in used})
-    seeds = sorted({len(_sub_one_override(r)["counts"]) for r in used})
-    words = {1: "one seed", 2: "two seeds", 3: "three seeds"}
-    seed_text = words.get(seeds[0], f"{seeds[0]} seeds") if len(seeds) == 1 else "seeds per row"
-    return (", ".join(names) + r": Est.\,$<1$ counted in a separate run without rounding ("
-            + seed_text + ").")
+    notes = []
+    for kind, text in (("unrounded_run", r"Est.\,$<1$ counted in a separate run without rounding"),
+                       ("rounded_up_at_most_one", r"Est.\,$<1$ counts the estimates that round up to at "
+                                                   "most one row")):
+        selected = [r for r in used if _sub_one_override(r).get("kind", "unrounded_run") == kind]
+        if not selected:
+            continue
+        names = ", ".join(sorted({row_label(r) for r in selected}))
+        seeds = sorted({len(_sub_one_override(r)["counts"]) for r in selected})
+        words = {1: "one seed", 2: "two seeds", 3: "three seeds"}
+        seed_text = words.get(seeds[0], f"{seeds[0]} seeds") if len(seeds) == 1 else "seeds per row"
+        notes.append(f"{names}: {text} ({seed_text}).")
+    return " ".join(notes)
 
 
 def qerror_table(rows: list[dict], workload: str, family: str, show_std: bool,
@@ -2065,8 +2075,10 @@ def main() -> None:
                              "default: final_comparison/own_model_training_hardware.json, written from "
                              "the training logs if absent")
     args = parser.parse_args()
-    if args.sub_one_counts is not None:
-        SUB_ONE_COUNTS.update(json.loads(args.sub_one_counts.read_text(encoding="utf-8")))
+    sub_one_path = args.sub_one_counts or args.results_root / "final_comparison" / "sub_one_counts.json"
+    if sub_one_path.is_file():
+        SUB_ONE_COUNTS.update(json.loads(sub_one_path.read_text(encoding="utf-8")))
+        print(f"Est. < 1 counts of rounding estimators from {sub_one_path}")
     hardware_path = args.training_hardware or args.results_root / "final_comparison/own_model_training_hardware.json"
     if args.training_hardware is None and _hardware_record_is_stale(hardware_path):
         _record_training_hardware(hardware_path)
