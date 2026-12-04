@@ -1456,7 +1456,11 @@ def _check_timing_run_matches_evaluated_seed0(row: dict[str, Any], timing_run: P
     except OSError:
         return  # evaluated run not readable here (e.g. off the cluster): nothing to compare
     timing_config = (timing_run / "training_config.yaml").read_text(encoding="utf-8")
-    if timing_config.replace(str(timing_run), str(evaluated)) != evaluated_config:
+
+    def settings(text: str) -> list[str]:  # comment lines may differ
+        return [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+
+    if settings(timing_config.replace(str(timing_run), str(evaluated))) != settings(evaluated_config):
         raise ValueError(f"timing run {timing_run} does not use the configuration of {evaluated}")
 
 
