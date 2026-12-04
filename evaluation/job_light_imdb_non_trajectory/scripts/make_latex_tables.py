@@ -102,6 +102,9 @@ OWN_MODEL_VARIANTS = {
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_off_20k/seed_1/training_summary.json",
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_off_20k/seed_2/training_summary.json",
         ),
+        # Training time: one separate run on Kiel (seed 0, same configuration; 2026-12-03,
+        # RUN_DIR_SUFFIX=_kiel_timing), since the evaluated runs were trained on Würzburg.
+        "timing_run_summary": "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_off_20k_kiel_timing/seed_0/training_summary.json",
     },
     "rare_off_content_best_val": {
         "label": r"\OwnModelName{}",
@@ -116,13 +119,19 @@ OWN_MODEL_VARIANTS = {
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_off_20k/seed_1/training_summary.json",
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_off_20k/seed_2/training_summary.json",
         ),
+        # Training time: one separate run on Kiel (seed 0, same configuration; 2026-12-03,
+        # RUN_DIR_SUFFIX=_kiel_timing), since the evaluated runs were trained on Würzburg.
+        "timing_run_summary": "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_off_20k_kiel_timing/seed_0/training_summary.json",
     },
     # Second own-model row per workload (decided 2026-12-02): the same recipe with rare
-    # support on (model/slurm/job_light_main_rare_on.sbatch). Shown next to the rare-off
-    # rule row once the table code lists both (not yet: prepare_rows keeps only the rule row).
+    # support on (model/slurm/job_light_main_rare_on.sbatch), listed after the rare-off rule row
+    # whenever its aggregate is in the comparison (_OWN_MODEL_SECOND_VARIANT).
     "rare_on_best_val": {
         "label": r"\OwnModelName{} (rare support on)",
         "selection_order": 1,
+        # Rare support changes training only: same network and inference code as the
+        # rare-off row, so it is not timed separately (inference table: note instead of a row).
+        "same_inference_as": "rare_off_best_val",
         "checkpoint_paths": (
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_0/checkpoint_best.pt",
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_1/checkpoint_best.pt",
@@ -133,10 +142,16 @@ OWN_MODEL_VARIANTS = {
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_1/training_summary.json",
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k/seed_2/training_summary.json",
         ),
+        # Training time: one separate run on Kiel (seed 0, same configuration; 2026-12-03,
+        # RUN_DIR_SUFFIX=_kiel_timing), since the evaluated runs were trained on Würzburg.
+        "timing_run_summary": "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_rare_on_20k_kiel_timing/seed_0/training_summary.json",
     },
     "rare_on_content_best_val": {
         "label": r"\OwnModelName{} (rare support on)",
         "selection_order": 1,
+        # Rare support changes training only: same network and inference code as the
+        # rare-off row, so it is not timed separately (inference table: note instead of a row).
+        "same_inference_as": "rare_off_content_best_val",
         "checkpoint_paths": (
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_0/checkpoint_best.pt",
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_1/checkpoint_best.pt",
@@ -147,6 +162,9 @@ OWN_MODEL_VARIANTS = {
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_1/training_summary.json",
             "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k/seed_2/training_summary.json",
         ),
+        # Training time: one separate run on Kiel (seed 0, same configuration; 2026-12-03,
+        # RUN_DIR_SUFFIX=_kiel_timing), since the evaluated runs were trained on Würzburg.
+        "timing_run_summary": "/work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_job_light_ranges_rare_on_20k_kiel_timing/seed_0/training_summary.json",
     },
     "duet_neurocard_distjoin_rare_aux_rule_step_11000_corrected_model_code": {
         "label": r"\OwnModelName{}",
@@ -209,6 +227,12 @@ OWN_MODEL_VARIANTS = {
 _OWN_MODEL_RULE_VARIANT = {
     "job_light": "rare_off_best_val",
     "job_light_ranges": "rare_off_content_best_val",
+}
+# Second own-model row per workload: rare support on (decided 2026-12-02). Optional: a table
+# without its aggregate lists the rule row alone (main() warns).
+_OWN_MODEL_SECOND_VARIANT = {
+    "job_light": "rare_on_best_val",
+    "job_light_ranges": "rare_on_content_best_val",
 }
 # The rare-auxiliary rule rows of 2026-11-19 (replaced by the rare-support-off rows).
 _RARE_AUX_RULE_VARIANTS = {
@@ -712,7 +736,8 @@ def prepare_rows(results: list[dict], workload: str,
             continue
         if (result.get("method_id") == "own_model"
                 and (has_rule_row
-                     or result.get("variant_id") in _SUPERSEDED_OWN_MODEL_VARIANTS)):
+                     or result.get("variant_id") in _SUPERSEDED_OWN_MODEL_VARIANTS
+                     or result.get("variant_id") in _OWN_MODEL_SECOND_VARIANT.values())):
             continue
         row = dict(result)
         label = row_label(row)
@@ -726,9 +751,11 @@ def prepare_rows(results: list[dict], workload: str,
         row["_eligible"] = is_complete(row)
         rows.append(row)
     if has_rule_row:
+        # The rule row (rare support off) and, if aggregated, the rare-support-on row.
+        shown = {target_own_model_variant, _OWN_MODEL_SECOND_VARIANT.get(workload)}
         rows.extend(dict(row) for row in own_model_rows
                     if row.get("workload") == workload
-                    and row.get("variant_id") == target_own_model_variant)
+                    and row.get("variant_id") in shown)
     elif interim_rule is not None:
         rows.append(interim_rule)
     for row in rows:
@@ -796,7 +823,8 @@ def mscn_labelling_note(rows: list[dict], workload: str) -> str:
     return ""
 
 
-TRAINING_LOGS = "/work_beegfs/sunip956/master_thesis_trajectories/slurm_logs/own_main_rare_off_*.out"
+# Training logs of model/slurm/job_light_main_rare_{off,on}.sbatch (job names own_main_rare_off/_on).
+TRAINING_LOGS = "/work_beegfs/sunip956/master_thesis_trajectories/slurm_logs/own_main_rare_*.out"
 
 
 def _record_training_hardware(path: Path) -> None:
@@ -808,8 +836,15 @@ def _record_training_hardware(path: Path) -> None:
         "own_model_training_hardware", Path(__file__).resolve().parent / "own_model_training_hardware.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    runs = [str(Path(summary).parent) for variant in _OWN_MODEL_RULE_VARIANT.values()
-            for summary in OWN_MODEL_VARIANTS[variant]["training_summaries"]]
+    # The training time comes from the separate Kiel timing runs (E5); the evaluated runs
+    # were trained on Würzburg and have no Kiel Slurm log.
+    runs = [str(Path(OWN_MODEL_VARIANTS[variant]["timing_run_summary"]).parent)
+            for variants in (_OWN_MODEL_RULE_VARIANT, _OWN_MODEL_SECOND_VARIANT)
+            for variant in variants.values()
+            if Path(OWN_MODEL_VARIANTS[variant]["timing_run_summary"]).is_file()]
+    if not runs:
+        print("WARNING: no finished timing run; training GPUs not recorded")
+        return
     try:
         records = module.hardware(runs, [Path(log) for log in sorted(glob.glob(TRAINING_LOGS))])
     except SystemExit as error:
@@ -817,6 +852,18 @@ def _record_training_hardware(path: Path) -> None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(records, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _hardware_record_is_stale(path: Path) -> bool:
+    """Missing, or lacking a timing run that has finished since it was written."""
+    if not path.is_file():
+        return True
+    recorded = json.loads(path.read_text(encoding="utf-8"))
+    finished = [str(Path(OWN_MODEL_VARIANTS[variant]["timing_run_summary"]).parent)
+                for variants in (_OWN_MODEL_RULE_VARIANT, _OWN_MODEL_SECOND_VARIANT)
+                for variant in variants.values()
+                if Path(OWN_MODEL_VARIANTS[variant]["timing_run_summary"]).is_file()]
+    return any(run not in recorded for run in finished)
 
 
 def _short_gpu(name: str) -> str:
@@ -830,6 +877,8 @@ def own_model_training_hardware_note(rows: list[dict]) -> str:
         variant = OWN_MODEL_VARIANTS.get(row.get("variant_id"), {})
         if row.get("method_id") != "own_model" or not variant.get("training_summaries"):
             continue
+        if row.get("_build.training_from_timing_run"):
+            continue  # own_model_timing_run_note names the timing run's GPU
         by_gpu: dict[str, list[int]] = {}
         for seed, summary in enumerate(variant["training_summaries"]):
             record = OWN_TRAINING_HARDWARE.get(str(Path(summary).parent))
@@ -845,7 +894,34 @@ def own_model_training_hardware_note(rows: list[dict]) -> str:
         else:
             notes.append(r"\OwnModelName{}: trained on one GPU per seed, "
                          + _latex_escape_plain("; ".join(parts)) + ".")
-    return " ".join(notes)
+    return " ".join(dict.fromkeys(notes))  # one sentence per distinct statement
+
+
+def _timing_run_directory(row: dict[str, Any]) -> str | None:
+    path = _timing_run_summary_path(row)
+    return str(path.parent) if path is not None else None
+
+
+def own_model_timing_run_note(rows: list[dict]) -> str:
+    """Training time of the own-model rows comes from one separate run (thesis note E5)."""
+    timed = [r for r in rows if r.get("method_id") == "own_model" and r.get("_build.training_from_timing_run")]
+    if not timed:
+        return ""
+    gpus = {OWN_TRAINING_HARDWARE.get(_timing_run_directory(r) or "", {}).get("gpu") for r in timed}
+    gpu = (f"one {_latex_escape_plain(_short_gpu(next(iter(gpus))))} GPU"
+           if len(gpus) == 1 and None not in gpus else "one GPU")
+    return (r"\OwnModelName{}: training time of one separate full training run (20{,}000 steps; "
+            f"seed 0, same configuration) on {gpu}; the evaluated models (three seeds) were trained "
+            "with the same code and configuration on another cluster.")
+
+
+def own_model_timing_run_missing_note(rows: list[dict]) -> str:
+    missing = [row_label(r) for r in rows if r.get("_build.training_timing_run_missing")
+               and not r.get("_build.training_from_timing_run")]
+    if not missing:
+        return ""
+    return (r"\textbf{TODO:} training time from the evaluated runs; the separate timing run is not "
+            "finished for " + ", ".join(missing) + ".")
 
 
 def _latex_escape_plain(text: str) -> str:
@@ -1139,8 +1215,29 @@ def inference_marks(rows: list[dict], columns: list[Column]) -> list[tuple[set[i
     return marks
 
 
+def _untimed_same_inference(row: dict) -> bool:
+    """A variant whose network and inference code equal another row's and that has no timing."""
+    variant = OWN_MODEL_VARIANTS.get(row.get("variant_id"), {})
+    if not variant.get("same_inference_as"):
+        return False
+    return _cpu_profile(row) is None and _is_missing(row.get("timing.gpu_single_query.mean_ms.mean"))
+
+
+def same_inference_note(rows: list[dict]) -> str:
+    notes = []
+    for row in rows:
+        if not _untimed_same_inference(row):
+            continue
+        reference = OWN_MODEL_VARIANTS[OWN_MODEL_VARIANTS[row["variant_id"]]["same_inference_as"]]
+        notes.append(f"{row_label(row)}: same network and inference code as {reference['label']}"
+                     " (rare support changes training only); not timed separately.")
+    return " ".join(notes)
+
+
 def inference_table(rows: list[dict], workload: str, show_std: bool, data: DataStore) -> str:
     rows = [row for row in rows if not row.get("_qerror_only")]
+    untimed_note = same_inference_note(rows)
+    rows = [row for row in rows if not _untimed_same_inference(row)]
     for row in rows:
         if _cpu_profile(row) == "cpu_postgres_2core":
             row["_label"] += r"$^{\ast}$"
@@ -1211,6 +1308,7 @@ def inference_table(rows: list[dict], workload: str, show_std: bool, data: DataS
             notes.append(
                 rf"$^{{\P}}${row_label(row)} is missing its standardized {profiles} timing profile{extra}."
             )
+    notes.append(untimed_note)
     notes.append(coverage_note(rows, data))
     workload_slug = workload.replace("_", "-")
     return render_table(
@@ -1322,6 +1420,44 @@ def _selected_own_model_training_seconds(row: dict[str, Any]) -> tuple[float, fl
                 raise ValueError(f"invalid selected-checkpoint time for {checkpoint_path}")
         values.append(elapsed)
     return _mean_std(values)
+
+
+def _timing_run_summary_path(row: dict[str, Any]) -> Path | None:
+    record = OWN_MODEL_VARIANTS.get(row.get("variant_id"), {}).get("timing_run_summary")
+    return Path(record) if record else None
+
+
+def _timing_run_training_seconds(row: dict[str, Any]) -> float | None:
+    """Training time of the variant's separate timing run (Kiel, seed 0), if it finished.
+
+    The evaluated runs were trained on another cluster (thesis note E5), so the training
+    table reports this run. A full run: the best validation checkpoint is known only at
+    the end. Returns None while the run has not written its training summary.
+    """
+    path = _timing_run_summary_path(row)
+    if path is None or not path.is_file():
+        return None
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    value = summary.get("training_seconds")
+    if value is None:
+        raise ValueError(f"{path}: training summary without training_seconds")
+    _check_timing_run_matches_evaluated_seed0(row, path.parent)
+    return float(value)
+
+
+def _check_timing_run_matches_evaluated_seed0(row: dict[str, Any], timing_run: Path) -> None:
+    """The timing run must use the evaluated seed-0 run's configuration (only its paths differ)."""
+    summaries = OWN_MODEL_VARIANTS.get(row.get("variant_id"), {}).get("training_summaries") or ()
+    if not summaries:
+        return
+    evaluated = Path(summaries[0]).parent
+    try:
+        evaluated_config = (evaluated / "training_config.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return  # evaluated run not readable here (e.g. off the cluster): nothing to compare
+    timing_config = (timing_run / "training_config.yaml").read_text(encoding="utf-8")
+    if timing_config.replace(str(timing_run), str(evaluated)) != evaluated_config:
+        raise ValueError(f"timing run {timing_run} does not use the configuration of {evaluated}")
 
 
 def _torch_save_bytes(value: Any) -> int:
@@ -1545,6 +1681,14 @@ def attach_build_metrics(rows: list[dict], results_root: Path | None,
             row["_build.training_s.mean"], row["_build.training_s.std"] = selected_training
             row["_build.total_s.mean"], row["_build.total_s.std"] = selected_training
             row["_build.training_record_is_selected_checkpoint"] = True
+        timing_run = _timing_run_training_seconds(row)
+        if timing_run is not None:
+            # One separate training run measures the time (E5): no seed std.
+            row["_build.training_s.mean"], row["_build.training_s.std"] = timing_run, None
+            row["_build.total_s.mean"], row["_build.total_s.std"] = timing_run, None
+            row["_build.training_from_timing_run"] = True
+        elif OWN_MODEL_VARIANTS.get(row.get("variant_id"), {}).get("timing_run_summary"):
+            row["_build.training_timing_run_missing"] = True
         selected_size = _mean_std(collect(
             lambda m: artifacts(m).get("inference_checkpoint_mb")
         ))
@@ -1650,8 +1794,12 @@ def training_table(rows: list[dict], workload: str, show_std: bool, data: DataSt
         marks_note("For training and total time", marks, rows),
         own_model_single_run_note(rows),
         (r"\OwnModelName{}: training up to step 11,000."
-         if any(r.get("_build.training_record_is_selected_checkpoint") for r in rows) else ""),
+         if any(r.get("_build.training_record_is_selected_checkpoint")
+                and OWN_MODEL_VARIANTS.get(r.get("variant_id"), {}).get("training_time_mode") == "checkpoint"
+                for r in rows) else ""),
+        own_model_timing_run_note(rows),
         own_model_training_hardware_note(rows),
+        own_model_timing_run_missing_note(rows),
         mscn_labelling_note(rows, workload),
         ("FOJ sampling: cumulative reservoir draw time."
          if any(r.get("_build.foj_cumulative_sampling") for r in rows) else ""),
@@ -1877,7 +2025,7 @@ def main() -> None:
                              "the training logs if absent")
     args = parser.parse_args()
     hardware_path = args.training_hardware or args.results_root / "final_comparison/own_model_training_hardware.json"
-    if not hardware_path.is_file() and args.training_hardware is None:
+    if args.training_hardware is None and _hardware_record_is_stale(hardware_path):
         _record_training_hardware(hardware_path)
     if hardware_path.is_file():
         OWN_TRAINING_HARDWARE.update(json.loads(hardware_path.read_text(encoding="utf-8")))
@@ -1894,6 +2042,11 @@ def main() -> None:
         if not any(row.get("method_id") == "own_model" and row.get("variant_id") == variant
                    and row.get("workload") == workload for row in results)
     ]
+    for workload, variant in _OWN_MODEL_SECOND_VARIANT.items():
+        if not any(row.get("method_id") == "own_model" and row.get("variant_id") == variant
+                   and row.get("workload") == workload for row in results):
+            print(f"WARNING: no rare-support-on row ({variant}) in the comparison; "
+                  f"the {workload} tables list the rare-off row only")
     if missing_rule_rows:
         raise SystemExit(
             "the comparison has no own-model main row (rare support off, best validation checkpoint) for "

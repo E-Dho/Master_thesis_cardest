@@ -575,6 +575,158 @@ class LatexTablesTest(unittest.TestCase):
             runtime["_selected_own_model_training_seconds"] = originals["training"]
             del runtime["OWN_MODEL_VARIANTS"][variant]
 
+    # -- Rare-support-on rows and the training time of the separate timing runs (2026-12-04) --
+
+    @staticmethod
+    def _own_row(variant: str, workload: str = "job_light", p50: float = 1.5) -> dict:
+        row = {"workload": workload, "method_id": "own_model", "variant_id": variant,
+               "seed_count": 3, "coverage_complete_all_seeds": True}
+        for family in ("raw_q_error", "smoothed_q_error"):
+            for metric in ("p50", "p90", "p95", "p99", "max"):
+                row[f"{family}.{metric}.mean"] = p50
+                row[f"{family}.{metric}.std"] = 0.0
+        return row
+
+    def test_rare_on_row_follows_the_rule_row(self) -> None:
+        rows = MODULE["prepare_rows"]([
+            self._own_row("rare_on_best_val"), self._own_row("rare_off_best_val"),
+            self._own_row("rare_on_content_best_val", "job_light_ranges"),
+        ], "job_light")
+        self.assertEqual([r["variant_id"] for r in rows], ["rare_off_best_val", "rare_on_best_val"])
+        self.assertEqual(rows[1]["_label"], r"\OwnModelName{} (rare support on)")
+        ranges = MODULE["prepare_rows"]([
+            self._own_row("rare_off_content_best_val", "job_light_ranges"),
+            self._own_row("rare_on_content_best_val", "job_light_ranges"),
+        ], "job_light_ranges")
+        self.assertEqual([r["variant_id"] for r in ranges],
+                         ["rare_off_content_best_val", "rare_on_content_best_val"])
+
+    def test_rare_on_row_alone_is_not_shown_and_is_optional(self) -> None:
+        self.assertEqual(MODULE["prepare_rows"]([self._own_row("rare_on_best_val")], "job_light"), [])
+        rows = MODULE["prepare_rows"]([self._own_row("rare_off_best_val")], "job_light")
+        self.assertEqual([r["variant_id"] for r in rows], ["rare_off_best_val"])
+
+    def test_both_own_model_rows_count_as_one_competitor(self) -> None:
+        rows = MODULE["prepare_rows"]([
+            self._own_row("rare_off_best_val", p50=2.0), self._own_row("rare_on_best_val", p50=1.5),
+        ], "job_light")
+        store = MODULE["DataStore"]()
+        MODULE["qerror_table"](rows, "job_light", "smoothed_q_error", False, store)
+        self.assertEqual(store.best, set())  # own model alone: no competitor
+        neuro = {"workload": "job_light", "method_id": "neurocard", "variant_id": "n",
+                 "seed_count": 3, "coverage_complete_all_seeds": True}
+        for metric in ("p50", "p90", "p95", "p99", "max"):
+            neuro[f"smoothed_q_error.{metric}.mean"] = 1.8
+        rows = MODULE["prepare_rows"]([
+            self._own_row("rare_off_best_val", p50=2.0), self._own_row("rare_on_best_val", p50=1.5), neuro,
+        ], "job_light")
+        store = MODULE["DataStore"]()
+        MODULE["qerror_table"](rows, "job_light", "smoothed_q_error", False, store)
+        self.assertIn("job_light/qerror_smoothed/own_model/rare_on_best_val/p50", store.best)
+        self.assertNotIn("job_light/qerror_smoothed/own_model/rare_off_best_val/p50", store.best)
+
+    def test_untimed_rare_on_row_leaves_the_inference_table_with_a_note(self) -> None:
+        timed = self._own_row("rare_off_best_val")
+        for metric in ("mean_ms", "p50_ms", "p95_ms", "p99_ms"):
+            timed[f"timing.cpu_1core.{metric}.mean"] = 10.0
+        rows = MODULE["prepare_rows"]([timed, self._own_row("rare_on_best_val")], "job_light")
+        store = MODULE["DataStore"]()
+        table = MODULE["inference_table"](rows, "job_light", False, store)
+        self.assertFalse(any("rare_on_best_val" in key for key in store.values))
+        self.assertIn("same network and inference code", table)
+        self.assertIn("not timed separately", table)
+
+    def _training_rows(self, directory: Path, seconds: float | None) -> list[dict]:
+        runtime = MODULE["attach_build_metrics"].__globals__
+        timing = directory / "own_model_job_light_rare_off_20k_kiel_timing" / "seed_0"
+        timing.mkdir(parents=True)
+        if seconds is not None:
+            (timing / "training_summary.json").write_text(json.dumps({"training_seconds": seconds}))
+        variant = dict(runtime["OWN_MODEL_VARIANTS"]["rare_off_best_val"],
+                       timing_run_summary=str(timing / "training_summary.json"),
+                       training_summaries=(), checkpoint_paths=())
+        runtime["OWN_MODEL_VARIANTS"]["test_timing_variant"] = variant
+        row = {"workload": "job_light", "method_id": "own_model", "variant_id": "test_timing_variant",
+               "seed_count": 3, "coverage_complete_all_seeds": True}
+        run = directory / "run" / "seed_0"
+        run.mkdir(parents=True)
+        (run / "build_metrics.json").write_text(json.dumps({
+            "preprocessing_seconds": 1.0, "training_or_statistics_seconds": 3500.0,
+            "total_build_seconds": 3501.0,
+            "artifacts": {"selected_checkpoint_training_seconds": 3700.0,
+                          "selected_checkpoint_training_seconds_std": 60.0}}))
+        runtime["_run_dirs_from_scan"], self._scan = (lambda _r, _root: [run]), runtime["_run_dirs_from_scan"]
+        return [row]
+
+    def _restore(self) -> None:
+        runtime = MODULE["attach_build_metrics"].__globals__
+        runtime["_run_dirs_from_scan"] = self._scan
+        del runtime["OWN_MODEL_VARIANTS"]["test_timing_variant"]
+
+    def test_training_time_comes_from_the_separate_timing_run(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            rows = self._training_rows(Path(directory), 4000.0)
+            try:
+                MODULE["attach_build_metrics"](rows, Path(directory))
+                self.assertEqual(rows[0]["_build.training_s.mean"], 4000.0)
+                self.assertIsNone(rows[0]["_build.training_s.std"])
+                store = MODULE["DataStore"]()
+                rows[0]["_label"], rows[0]["_eligible"] = "Own", True
+                table = MODULE["training_table"](rows, "job_light", True, store)
+            finally:
+                self._restore()
+        self.assertEqual(store.values["job_light/training/own_model/test_timing_variant/training"],
+                         MODULE["fmt_duration"](4000.0, None, True))
+        self.assertIn("one separate full training run", table)
+        self.assertNotIn("TODO", table)
+        self.assertNotIn("step 11,000", table)
+
+    def test_missing_timing_run_keeps_evaluated_runs_with_a_todo(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            rows = self._training_rows(Path(directory), None)
+            try:
+                MODULE["attach_build_metrics"](rows, Path(directory))
+                rows[0]["_label"], rows[0]["_eligible"] = "Own", True
+                table = MODULE["training_table"](rows, "job_light", True, MODULE["DataStore"]())
+            finally:
+                self._restore()
+        self.assertEqual(rows[0]["_build.training_s.mean"], 3700.0)
+        self.assertIn(r"\textbf{TODO:}", table)
+        self.assertNotIn("one separate full training run", table)
+
+    def test_timing_run_must_use_the_evaluated_configuration(self) -> None:
+        runtime = MODULE["attach_build_metrics"].__globals__
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            evaluated, timing = root / "m_20k" / "seed_0", root / "m_20k_kiel_timing" / "seed_0"
+            for run in (evaluated, timing):
+                run.mkdir(parents=True)
+                (run / "training_config.yaml").write_text(f"output: {run}\nlr: 0.001\n")
+            (timing / "training_summary.json").write_text(json.dumps({"training_seconds": 10.0}))
+            runtime["OWN_MODEL_VARIANTS"]["test_check"] = {
+                "label": "T", "timing_run_summary": str(timing / "training_summary.json"),
+                "training_summaries": (str(evaluated / "training_summary.json"),)}
+            try:
+                row = {"variant_id": "test_check"}
+                self.assertEqual(MODULE["_timing_run_training_seconds"](row), 10.0)
+                (timing / "training_config.yaml").write_text(f"output: {timing}\nlr: 0.01\n")
+                with self.assertRaises(ValueError):
+                    MODULE["_timing_run_training_seconds"](row)
+            finally:
+                del runtime["OWN_MODEL_VARIANTS"]["test_check"]
+
+    def test_timing_runs_are_declared_for_all_four_main_variants(self) -> None:
+        variants = MODULE["OWN_MODEL_VARIANTS"]
+        for name in ("rare_off_best_val", "rare_off_content_best_val",
+                     "rare_on_best_val", "rare_on_content_best_val"):
+            with self.subTest(variant=name):
+                timing = variants[name]["timing_run_summary"]
+                evaluated = variants[name]["training_summaries"][0]
+                self.assertEqual(timing.replace("_kiel_timing/seed_0", "/seed_0"), evaluated)
+        self.assertEqual(variants["rare_on_best_val"]["same_inference_as"], "rare_off_best_val")
+        self.assertEqual(variants["rare_on_content_best_val"]["same_inference_as"],
+                         "rare_off_content_best_val")
+
 
 if __name__ == "__main__":
     unittest.main()

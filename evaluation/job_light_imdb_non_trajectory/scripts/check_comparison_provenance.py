@@ -22,6 +22,21 @@ from evaluation.job_light_imdb_non_trajectory.joblight_eval.config import (
 
 SCRIPT_ROOT = Path(__file__).resolve().parent.parent
 
+# Own-model rows must be evaluated with the corrected model code (range-sentinel fix 7c156b2).
+# The earlier rows say so in their variant id; the rare-off/rare-on best-validation rows
+# (2026-11-26, 2026-12-02) pin the source revision instead: 7c156b2 itself or 3144098, which
+# is 7c156b2 plus cached literal lookups (identical estimates).
+CORRECTED_MODEL_SUFFIX = "_corrected_model_code"
+CORRECTED_MODEL_REVISIONS = frozenset({
+    "7c156b247031d7f5dfbd96e812f111abe14a75f2",
+    "314409871d6b4815c0457fd6464c7e69cf6ab7d8",
+})
+
+
+def own_model_uses_corrected_code(variant_id: str, source: dict[str, Any]) -> bool:
+    return (variant_id.endswith(CORRECTED_MODEL_SUFFIX)
+            or str(source.get("revision", "")) in CORRECTED_MODEL_REVISIONS)
+
 
 def _read_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
@@ -130,8 +145,8 @@ def audit(comparison_path: Path) -> dict[str, Any]:
                 f"{aggregate_path}: aggregate accuracy hash differs from config "
                 f"({aggregate.get('accuracy_config_hash')} != {expected_hash})"
             )
-        if aggregate.get("method_id") == "own_model" and not str(aggregate.get("variant_id", "")).endswith(
-            "_corrected_model_code"
+        if aggregate.get("method_id") == "own_model" and not own_model_uses_corrected_code(
+            str(aggregate.get("variant_id", "")), config.source
         ):
             findings.append(f"{aggregate_path}: non-corrected own-model variant is an input")
 

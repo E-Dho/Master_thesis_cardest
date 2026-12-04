@@ -33,6 +33,19 @@ for CONFIG in \
   own_model_job_light_ranges_rare_off_best_val.yaml; do
   "$PYTHON" -m evaluation.job_light_imdb_non_trajectory.joblight_eval.cli aggregate --config "$EVAL/configs/$CONFIG"
 done
+# Rare-support-on rows (decided 2026-12-02): optional. Their aggregate is added when all three
+# seed evaluations exist; otherwise the tables list the rare-off row alone (and say so).
+RARE_ON_VARIANTS=()
+for PAIR in own_model_job_light_rare_on_best_val.yaml:rare_on_best_val \
+            own_model_job_light_ranges_rare_on_best_val.yaml:rare_on_content_best_val; do
+  CONFIG=${PAIR%%:*}; VARIANT=${PAIR##*:}
+  if "$PYTHON" -m evaluation.job_light_imdb_non_trajectory.joblight_eval.cli aggregate --config "$EVAL/configs/$CONFIG"; then
+    RARE_ON_VARIANTS+=("$VARIANT")
+  else
+    echo "WARNING: no complete rare-support-on aggregate for $CONFIG; tables without that row" >&2
+  fi
+done
+export RARE_ON_VARIANTS="${RARE_ON_VARIANTS[*]:-}"
 
 RESULTS="$RESULTS" PYTHON="$PYTHON" "$PYTHON" - <<'PY'
 import json
@@ -44,12 +57,14 @@ results = Path(os.environ["RESULTS"])
 previous = json.loads((results / "final_comparison" / "comparison.json").read_text(encoding="utf-8"))
 own_model = results / "own_model"
 # Every earlier own-model row (rare-auxiliary rule rows and the benchmark-selected rows) is
-# replaced by the two rare-support-off rule rows; the 7M FOJ sample stays excluded.
+# replaced by the two rare-support-off rule rows and the rare-support-on rows aggregated
+# above; the 7M FOJ sample stays excluded.
 excluded = {results / "foj_sampling" / "n7168000" / "aggregate" / "comparison.json"}
 kept = [Path(path) for path in previous["inputs"]
         if own_model not in Path(path).parents and Path(path) not in excluded]
 replacement = [own_model / variant / "aggregate" / "comparison.json"
-               for variant in ("rare_off_best_val", "rare_off_content_best_val")]
+               for variant in ("rare_off_best_val", "rare_off_content_best_val",
+                               *os.environ.get("RARE_ON_VARIANTS", "").split())]
 inputs = kept + replacement
 if len(inputs) != len(set(inputs)):
     raise RuntimeError("comparison input list contains duplicates")
