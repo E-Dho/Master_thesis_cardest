@@ -727,6 +727,28 @@ class LatexTablesTest(unittest.TestCase):
         self.assertEqual(variants["rare_on_content_best_val"]["same_inference_as"],
                          "rare_off_content_best_val")
 
+    def test_sub_one_count_from_a_separate_unrounded_run(self) -> None:
+        runtime = MODULE["qerror_table"].__globals__
+        neuro = {"workload": "job_light_ranges", "method_id": "neurocard",
+                 "variant_id": "native_resmade_job_light_ranges_8000psamples", "seed_count": 3,
+                 "coverage_complete_all_seeds": True, "query_count.mean": 1000,
+                 "unrounded_estimate_count.mean": 0, "estimate_lt_1_count.mean": 0}
+        for metric in ("p50", "p90", "p95", "p99", "max"):
+            neuro[f"smoothed_q_error.{metric}.mean"] = 2.0
+        rows = MODULE["prepare_rows"]([neuro], "job_light_ranges")
+        self.assertIsNone(MODULE["_sub_one_value"](rows[0]))
+        runtime["SUB_ONE_COUNTS"]["neurocard/native_resmade_job_light_ranges_8000psamples/job_light_ranges"] = {
+            "counts": [115, 119, 112], "source": "22306446"}
+        try:
+            self.assertAlmostEqual(MODULE["_sub_one_value"](rows[0]), 115.333333, places=5)
+            store = MODULE["DataStore"]()
+            table = MODULE["qerror_table"](rows, "job_light_ranges", "smoothed_q_error", True, store)
+        finally:
+            runtime["SUB_ONE_COUNTS"].clear()
+        self.assertIn("counted in a separate run without rounding (three seeds)", table)
+        key = "job_light_ranges/qerror_smoothed/neurocard/native_resmade_job_light_ranges_8000psamples/estimates_below_one"
+        self.assertIn(key, store.values)
+
 
 if __name__ == "__main__":
     unittest.main()

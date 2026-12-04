@@ -940,14 +940,47 @@ def own_model_single_run_note(rows: list[dict]) -> str:
 # --------------------------------------------------------------------------- #
 
 
+# Est. < 1 of a rounding estimator counted in a separate run without rounding
+# (--sub-one-counts): {"<method>/<variant>/<workload>": {"counts": [per seed], "source": "..."}}.
+SUB_ONE_COUNTS: dict[str, dict[str, Any]] = {}
+
+
+def _sub_one_override(row: dict[str, Any]) -> dict[str, Any] | None:
+    return SUB_ONE_COUNTS.get(f"{row.get('method_id')}/{row.get('variant_id')}/{row.get('workload')}")
+
+
 def _sub_one_value(row: dict[str, Any]) -> Any:
     """Return a count only when a rounded estimator supplied raw estimates."""
     if row.get("method_id") in {"neurocard", "distjoin"}:
         available = row.get("unrounded_estimate_count.mean")
         query_count = row.get("query_count.mean")
         if _is_missing(available) or _is_missing(query_count) or available != query_count:
-            return None
+            override = _sub_one_override(row)
+            return statistics.fmean(override["counts"]) if override else None
     return row.get("estimate_lt_1_count.mean")
+
+
+def _sub_one_std(row: dict[str, Any]) -> Any:
+    override = _sub_one_override(row)
+    if override and row.get("method_id") in {"neurocard", "distjoin"} and _sub_one_value(row) is not None \
+            and row.get("unrounded_estimate_count.mean") != row.get("query_count.mean"):
+        counts = override["counts"]
+        return statistics.stdev(counts) if len(counts) > 1 else None
+    return row.get("estimate_lt_1_count.std")
+
+
+def sub_one_separate_run_note(rows: list[dict]) -> str:
+    used = [r for r in rows if r.get("method_id") in {"neurocard", "distjoin"} and _sub_one_override(r)
+            and not _is_missing(_sub_one_value(r))
+            and r.get("unrounded_estimate_count.mean") != r.get("query_count.mean")]
+    if not used:
+        return ""
+    names = sorted({row_label(r) for r in used})
+    seeds = sorted({len(_sub_one_override(r)["counts"]) for r in used})
+    words = {1: "one seed", 2: "two seeds", 3: "three seeds"}
+    seed_text = words.get(seeds[0], f"{seeds[0]} seeds") if len(seeds) == 1 else "seeds per row"
+    return (", ".join(names) + r": Est.\,$<1$ counted in a separate run without rounding ("
+            + seed_text + ").")
 
 
 def qerror_table(rows: list[dict], workload: str, family: str, show_std: bool,
@@ -972,7 +1005,7 @@ def qerror_table(rows: list[dict], workload: str, family: str, show_std: bool,
             r"Est.\,$<1$",
             value=_sub_one_value,
             render=lambda r: fmt_count(
-                _sub_one_value(r), r.get("estimate_lt_1_count.std"),
+                _sub_one_value(r), _sub_one_std(r),
                 show_std=show_std),
             mark_best=False,
             key="estimates_below_one",
@@ -995,6 +1028,7 @@ def qerror_table(rows: list[dict], workload: str, family: str, show_std: bool,
         own_model_single_run_note(rows),
         (r"Est.\,$<1$: estimates below one."
          if has_sub1 else ""),
+        sub_one_separate_run_note(rows) if has_sub1 else "",
         (
             "NeuroCard and DistJoin round estimates up to whole rows; "
             r"Est.\,$<1$ counts them before rounding. PostgreSQL clamps internally "
@@ -2023,11 +2057,16 @@ def main() -> None:
     )
     parser.add_argument("--inference-size-metadata", type=Path,
                         help="read-only measurements of the actual inference artifacts")
+    parser.add_argument("--sub-one-counts", type=Path,
+                        help="JSON {\"<method>/<variant>/<workload>\": {\"counts\": [per seed], \"source\": ...}}: "
+                             "Est. < 1 of NeuroCard/DistJoin from a separate unrounded run")
     parser.add_argument("--training-hardware", type=Path,
                         help="GPU per own-model training run (scripts/own_model_training_hardware.py); "
                              "default: final_comparison/own_model_training_hardware.json, written from "
                              "the training logs if absent")
     args = parser.parse_args()
+    if args.sub_one_counts is not None:
+        SUB_ONE_COUNTS.update(json.loads(args.sub_one_counts.read_text(encoding="utf-8")))
     hardware_path = args.training_hardware or args.results_root / "final_comparison/own_model_training_hardware.json"
     if args.training_hardware is None and _hardware_record_is_stale(hardware_path):
         _record_training_hardware(hardware_path)
