@@ -35,17 +35,18 @@ for CONFIG in \
 done
 # Rare-support-on rows (decided 2026-12-02): optional. Their aggregate is added when all three
 # seed evaluations exist; otherwise the tables list the rare-off row alone (and say so).
-RARE_ON_VARIANTS=()
+RARE_ON=()
 for PAIR in own_model_job_light_rare_on_best_val.yaml:rare_on_best_val \
             own_model_job_light_ranges_rare_on_best_val.yaml:rare_on_content_best_val; do
   CONFIG=${PAIR%%:*}; VARIANT=${PAIR##*:}
   if "$PYTHON" -m evaluation.job_light_imdb_non_trajectory.joblight_eval.cli aggregate --config "$EVAL/configs/$CONFIG"; then
-    RARE_ON_VARIANTS+=("$VARIANT")
+    RARE_ON+=("$VARIANT")
   else
     echo "WARNING: no complete rare-support-on aggregate for $CONFIG; tables without that row" >&2
   fi
 done
-export RARE_ON_VARIANTS="${RARE_ON_VARIANTS[*]:-}"
+# A Bash array cannot be exported: hand the list on as a plain string.
+export RARE_ON_VARIANTS="${RARE_ON[*]:-}"
 
 RESULTS="$RESULTS" PYTHON="$PYTHON" "$PYTHON" - <<'PY'
 import json
