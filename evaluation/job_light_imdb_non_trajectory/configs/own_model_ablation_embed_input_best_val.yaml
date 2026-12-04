@@ -28,17 +28,20 @@ workloads:
   job_light_ranges:
     queries_csv: /work_beegfs/sunip956/master_thesis_trajectories/external/distjoin/queries/job-light-ranges.csv
     expected_query_count: 1000
+# Primary timing device CPU as well (2026-12-04): the runner requires latency observations on
+# timing.device, and the accuracy pass now runs on CPU. Same timing block as the JOB-light rows;
+# the timing keys are not part of the accuracy hash.
 timing:
-  device: cuda
-  synchronize_cuda: true
-  comparison_basis: neural_gpu_inference_with_cpu_supplement
+  device: cpu
+  synchronize_cuda: false
+  comparison_basis: neural_cpu_inference_with_gpu_supplement
   published_reference_hardware: Actual cluster CPU and NVIDIA L40S are reported
   warmup_passes: 1
   repetitions: 10
   sequential_single_query: true
   includes_predicate_encoding: true
   includes_workload_parsing: false
-  primary_profile: gpu_single_query
+  primary_profile: cpu_1core
   profiles: [cpu_1core, gpu_single_query]
   estimate_consistency:
     mode: deterministic
