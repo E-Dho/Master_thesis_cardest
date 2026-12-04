@@ -1,0 +1,74 @@
+# Rare-support-ON variant (2026-12-04) of own_model_data_shift_temporal80_control.yaml: identical except
+# the run directories (temporal80_<kind>_rare_on, trained with job_light_ranges_data_shift_20k.sbatch RARE=on),
+# variant_id and display_name. Reference: the rare-on main.
+# Data-shift ablation on JOB-light-ranges (decided 2026-11-17), temporal80, control: the stale model on its own 80 % data (in-distribution control).
+# The evaluation of own_model_job_light_ranges_full_schema_step_11000.yaml (same workload, bridge and
+# timing settings) for the run /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_0
+# (model/slurm/job_light_ranges_data_shift_20k.sbatch KIND=stale SPLIT=temporal80), checkpoint_best.pt
+# (lowest validation loss; since 2026-11-26 the selection rule of the mains, as for POL/Porto).
+# Training code: model/imdb-data-shift (03decaf model code). Inference code: the corrected model code
+# 7c156b2 (SQL sentinels masked from range predicates), the checkout the rule row
+# own_model_job_light_ranges_rule_step_11000_corrected_model_code uses (decided 2026-11-19);
+# bridge and runner from the evaluation checkout.
+# Inference code since 2026-12-01: 3144098 (fix/imdb-inference-lookups) = 7c156b2 plus
+# cached literal lookups: estimates identical to 7c156b2, no per-query domain scans in
+# the timed path (latencies not comparable with 7c156b2 rows).
+schema_version: 1
+experiment:
+  experiment_id: joblight_phase1
+  method_id: own_model
+  variant_id: data_shift_temporal80_control_rare_on
+  display_name: Own model, data shift temporal80 (control, rare support on)
+  seeds: [0]
+source:
+  url: https://github.com/E-Dho/Master_thesis_cardest.git
+  revision: 314409871d6b4815c0457fd6464c7e69cf6ab7d8
+  checkout_path: /work_beegfs/sunip956/master_thesis_trajectories/external/master_thesis_cardest_314409871d6b4815c0457fd6464c7e69cf6ab7d8
+paths:
+  results_root: ../results
+workloads:
+  job_light_ranges_subset_temporal80:
+    queries_csv: /work_beegfs/sunip956/master_thesis_trajectories/data_shift/imdb/temporal80/job_light_ranges_subset.csv
+    expected_query_count: 1000
+# Primary timing device CPU as well (2026-12-04): the runner requires latency observations on
+# timing.device, and the accuracy pass now runs on CPU. Same timing block as the JOB-light rows;
+# the timing keys are not part of the accuracy hash.
+timing:
+  device: cpu
+  synchronize_cuda: false
+  comparison_basis: neural_cpu_inference_with_gpu_supplement
+  published_reference_hardware: Actual cluster CPU and NVIDIA L40S are reported
+  warmup_passes: 1
+  repetitions: 10
+  sequential_single_query: true
+  includes_predicate_encoding: true
+  includes_workload_parsing: false
+  primary_profile: cpu_1core
+  profiles: [cpu_1core, gpu_single_query]
+  estimate_consistency:
+    mode: deterministic
+    relative_tolerance: 1.0e-4
+    absolute_tolerance: 1.0e-6
+resources:
+  profile: trained_checkpoint_gpu_inference
+  cpu_threads: 4
+artifacts:
+  dataset_root: /work_beegfs/sunip956/master_thesis_trajectories/datasets/job
+  dataset_manifest: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/imdb_dataset_manifest.json
+  checkpoint_template: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/checkpoint_best.pt
+  training_config_template: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/training_config.yaml
+adapter:
+  type: own_model
+  working_directory: ../../..
+  environment:
+    PYTHONPATH: /work_beegfs/sunip956/master_thesis_trajectories/external/master_thesis_cardest_314409871d6b4815c0457fd6464c7e69cf6ab7d8
+  require_smoke_before_build: true
+  prepare_command: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py prepare --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory}
+  smoke_command: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py smoke --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory} --queries /work_beegfs/sunip956/master_thesis_trajectories/data_shift/imdb/temporal80/job_light_ranges_subset.csv --query-limit {query_limit} --warmup-passes 0 --repetitions 1 --device cpu
+  build_command: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py build --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory}
+  # Accuracy on CPU (2026-12-04), as for all JOB-light rows: the GPU queue was the bottleneck;
+  # same model and code, float results may differ in the last digits. Timing profiles unchanged.
+  evaluate_command: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py evaluate --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory} --queries {queries_csv} --predictions {predictions_csv} --latencies {latency_csv} --warmup-passes 1 --repetitions 10 --device cpu
+  timing_commands:
+    cpu_1core: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py evaluate --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory} --queries {queries_csv} --predictions {predictions_csv} --latencies {latency_csv} --warmup-passes 1 --repetitions 10 --device cpu
+    gpu_single_query: /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/envs/learned-gpu/bin/python evaluation/job_light_imdb_non_trajectory/scripts/own_model_bridge.py evaluate --config /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/training_config.yaml --checkpoint /work_beegfs/sunip956/master_thesis_trajectories/joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_{seed}/checkpoint_best.pt --output-directory {exchange_directory} --queries {queries_csv} --predictions {predictions_csv} --latencies {latency_csv} --warmup-passes 1 --repetitions 10 --device cuda

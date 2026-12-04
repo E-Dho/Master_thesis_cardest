@@ -494,7 +494,9 @@ class ImdbDataShiftCheckpointSelectionTest(unittest.TestCase):
 
     def test_training_script_and_template(self) -> None:
         script = (REPO / "model/slurm/job_light_ranges_data_shift_20k.sbatch").read_text()
-        self.assertIn("INIT_CHECKPOINT=$RUN_ROOT/${SPLIT}_stale/seed_0/checkpoint_best.pt", script)
+        self.assertIn("INIT_CHECKPOINT=$RUN_ROOT/${SPLIT}_stale${RUN_SUFFIX}/seed_0/checkpoint_best.pt", script)
+        self.assertIn('case "$RARE" in off) RUN_SUFFIX="" ;; on) RUN_SUFFIX="_rare_on" ;;', script)
+        self.assertIn("RUN_DIR=$RUN_ROOT/${SPLIT}_${KIND}${RUN_SUFFIX}/seed_${SEED}", script)
         self.assertIn('assert training["early_stopping_patience_steps"] == 0', script)
         self.assertNotIn("checkpoint_step_11000", script)
         from model.src.config import load_simple_yaml
@@ -503,6 +505,42 @@ class ImdbDataShiftCheckpointSelectionTest(unittest.TestCase):
         self.assertEqual(template["validation"]["selection_metric"], "validation_weighted_nll")
         self.assertTrue(template["validation"]["enabled"])
         self.assertEqual((template["validation"]["interval_steps"], template["validation"]["fresh_sampler_batches"]), (250, 4))
+
+    def test_rare_on_flip_gives_the_rare_sections_of_the_rare_on_main(self) -> None:
+        import re
+        import shutil
+        import subprocess
+
+        if not shutil.which("awk"):
+            self.skipTest("needs awk")
+        from model.src.config import load_simple_yaml
+
+        script = (REPO / "model/slurm/job_light_ranges_data_shift_20k.sbatch").read_text()
+        program = re.search(r"awk '(\{ if \(flip.*?print \})'", script, re.S).group(1)
+        template = REPO / "model/configs/job_light_ranges_duet_binary_native_anpm_40k_rare_auxiliary.yaml"
+        flipped = subprocess.run(["awk", program, str(template)], capture_output=True, text=True, check=True).stdout
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "c.yaml"
+            path.write_text(flipped)
+            on, off = load_simple_yaml(str(path)), load_simple_yaml(str(template))
+        self.assertIs(on["rare_support"]["enabled"], True)
+        self.assertIs(on["rare_auxiliary"]["enabled"], True)
+        self.assertEqual(dict(on["rare_support"], enabled=False), off["rare_support"])
+        self.assertEqual(dict(on["rare_auxiliary"], enabled=False), off["rare_auxiliary"])
+        self.assertEqual(sum(a != b for a, b in zip(flipped.splitlines(), template.read_text().splitlines())), 2)
+
+    def test_rare_on_evaluations_point_to_the_rare_on_runs(self) -> None:
+        configs = REPO / "evaluation/job_light_imdb_non_trajectory/configs"
+        for split in ("random80", "temporal80"):
+            for kind, run in (("stale", "stale"), ("refreshed", "stale"), ("control", "stale"), ("finetuned", "finetune")):
+                off = (configs / f"own_model_data_shift_{split}_{kind}.yaml").read_text()
+                on = (configs / f"own_model_data_shift_{split}_{kind}_rare_on.yaml").read_text()
+                self.assertEqual(on.count(f"own_model_data_shift/{split}_{run}_rare_on/seed_{{seed}}/checkpoint_best.pt"), 7)
+                body = "\n".join(line for line in on.splitlines()[3:])
+                body = body.replace("_rare_on/", "/").replace(f"data_shift_{split}_{kind}_rare_on\n", f"data_shift_{split}_{kind}\n")
+                body = body.replace(", rare support on)", ")")
+                self.assertTrue(on.endswith("\n"))
+                self.assertEqual(body, off.rstrip("\n"))
 
     def test_evaluations_use_checkpoint_best(self) -> None:
         configs = REPO / "evaluation/job_light_imdb_non_trajectory/configs"

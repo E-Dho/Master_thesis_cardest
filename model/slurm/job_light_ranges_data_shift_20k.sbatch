@@ -19,6 +19,9 @@
 # checkpoint_best.pt (lowest validation weighted NLL) is the evaluated checkpoint.
 # REPO = a checkout of model/imdb-data-shift. Run directory:
 # $ROOT/joblight_evaluation/own_model_data_shift/<SPLIT>_<KIND>/seed_0.
+# RARE=on (2026-12-04): the same runs with rare support and its auxiliary batch on (as the
+# rare-on main), run directories <SPLIT>_<KIND>_rare_on; the fine-tune starts from the
+# rare-on stale run. Default RARE=off: unchanged.
 set -euo pipefail
 
 ROOT=/work_beegfs/sunip956/master_thesis_trajectories
@@ -27,6 +30,8 @@ PYTHON=/work_beegfs/sunip956/micromamba/envs/geo-mlp/bin/python
 KIND=${KIND:?set KIND to stale or finetune}
 SPLIT=${SPLIT:?set SPLIT to random80 or temporal80}
 case "$SPLIT" in random80|temporal80) ;; *) echo "SPLIT must be random80 or temporal80" >&2; exit 2 ;; esac
+RARE=${RARE:-off}
+case "$RARE" in off) RUN_SUFFIX="" ;; on) RUN_SUFFIX="_rare_on" ;; *) echo "RARE must be off or on" >&2; exit 2 ;; esac
 SEED=0
 SOURCE_CONFIG=model/configs/job_light_ranges_duet_binary_native_anpm_40k_rare_auxiliary.yaml
 DATA=$ROOT/data_shift/imdb/$SPLIT
@@ -44,11 +49,11 @@ case "$KIND" in
     PREPARED_DIRECTORY=$ROOT/Master_thesis_cardest/data/neurocard_prepared/job_light_ranges_content
     NEUROCARD_PATH=$ROOT/external/neurocard/neurocard
     STEPS=2000; SUPPORT_STEPS=2000; LEARNING_RATE=0.00001
-    INIT_CHECKPOINT=$RUN_ROOT/${SPLIT}_stale/seed_0/checkpoint_best.pt
+    INIT_CHECKPOINT=$RUN_ROOT/${SPLIT}_stale${RUN_SUFFIX}/seed_0/checkpoint_best.pt
     if [[ ! -f "$INIT_CHECKPOINT" ]]; then echo "missing $INIT_CHECKPOINT" >&2; exit 3; fi ;;
   *) echo "KIND must be stale or finetune" >&2; exit 2 ;;
 esac
-RUN_DIR=$RUN_ROOT/${SPLIT}_${KIND}/seed_${SEED}
+RUN_DIR=$RUN_ROOT/${SPLIT}_${KIND}${RUN_SUFFIX}/seed_${SEED}
 CONFIG=$RUN_DIR/training_config.yaml
 STARTUP=$RUN_DIR/startup_check_${SLURM_JOB_ID:-manual}
 
@@ -62,7 +67,7 @@ export OPENBLAS_NUM_THREADS=${SLURM_CPUS_PER_TASK:-8}
 echo "job_id=${SLURM_JOB_ID:-unknown}"
 echo "host=$(hostname)"
 echo "start_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-echo "kind=$KIND split=$SPLIT seed=$SEED"
+echo "kind=$KIND split=$SPLIT seed=$SEED rare=$RARE"
 echo "git_sha=$(git rev-parse HEAD)"
 echo "csv_directory=$CSV_DIRECTORY"
 echo "prepared_directory=$PREPARED_DIRECTORY"
@@ -91,12 +96,18 @@ sed \
   -e "s/^  early_stopping_patience_steps: 5000$/  early_stopping_patience_steps: 0/" \
   -e "s#^  output_directory:.*#  output_directory: $RUN_DIR#" \
   "$SOURCE_CONFIG" > "$CONFIG"
+if [[ "$RARE" == on ]]; then
+  # rare_support.enabled and rare_auxiliary.enabled: false -> true (the line after each header)
+  awk '{ if (flip && $0 == "  enabled: false") { print "  enabled: true"; flip = 0; next }
+         flip = ($0 == "rare_support:" || $0 == "rare_auxiliary:"); print }' "$CONFIG" > "$CONFIG.tmp"
+  mv "$CONFIG.tmp" "$CONFIG"
+fi
 if [[ -n "$INIT_CHECKPOINT" ]]; then
   awk -v line="  init_checkpoint: $INIT_CHECKPOINT" '{ print } $0 == "training:" { print line }' "$CONFIG" > "$CONFIG.tmp"
   mv "$CONFIG.tmp" "$CONFIG"
 fi
 
-"$PYTHON" - "$CONFIG" "$RUN_DIR" "$CSV_DIRECTORY" "$PREPARED_DIRECTORY" "$NEUROCARD_PATH" "$KIND" "$STEPS" "$LEARNING_RATE" "${INIT_CHECKPOINT}" <<'PY'
+"$PYTHON" - "$CONFIG" "$RUN_DIR" "$CSV_DIRECTORY" "$PREPARED_DIRECTORY" "$NEUROCARD_PATH" "$KIND" "$STEPS" "$LEARNING_RATE" "${INIT_CHECKPOINT}" "$RARE" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -127,6 +138,8 @@ assert validation["fresh_sampler_batches"] == 4 and validation["batch_size"] == 
 assert validation["selection_metric"] == "validation_weighted_nll" and validation["minimize"] is True
 assert float(training["learning_rate"]) == learning_rate
 assert (training.get("init_checkpoint") or "") == init
+rare_on = sys.argv[10] == "on"
+assert config["rare_support"]["enabled"] is rare_on and config["rare_auxiliary"]["enabled"] is rare_on
 if kind == "stale":
     subset = json.loads((prepared_directory / "subset.json").read_text())
     assert Path(subset["neurocard_package"]) == neurocard, subset

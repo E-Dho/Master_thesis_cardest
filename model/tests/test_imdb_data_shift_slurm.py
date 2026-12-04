@@ -28,12 +28,12 @@ def _recipe(text: str, run_dir: str) -> str:
 
     text = re.sub(r"(?m)^    support_planning_steps: 40000$", "    support_planning_steps: 20000", text)
     text = re.sub(r"(?m)^  steps_per_epoch: 40000$", "  steps_per_epoch: 20000", text)
-    text = re.sub(r"(?m)^  early_stopping_patience_steps: 5000$", "  early_stopping_patience_steps: 3000", text)
+    text = re.sub(r"(?m)^  early_stopping_patience_steps: 5000$", "  early_stopping_patience_steps: 0", text)
     return re.sub(r"(?m)^  output_directory:.*$", f"  output_directory: {run_dir}", text)
 
 
 class TrainingScriptTest(unittest.TestCase):
-    def _run(self, root: Path, kind: str, split: str = "temporal80") -> subprocess.CompletedProcess:
+    def _run(self, root: Path, kind: str, split: str = "temporal80", rare: str | None = None) -> subprocess.CompletedProcess:
         script = (SLURM / "job_light_ranges_data_shift_20k.sbatch").read_text()
         script = script.replace(f"ROOT={ROOT}\n", f"ROOT={root}\n", 1)
         script = re.sub(r"(?m)^PYTHON=.*$", f"PYTHON={sys.executable}", script, count=1)
@@ -43,6 +43,8 @@ class TrainingScriptTest(unittest.TestCase):
         path = root / "train.sh"
         path.write_text(script)
         env = {**os.environ, "REPO": str(REPO), "KIND": kind, "SPLIT": split}
+        if rare is not None:
+            env["RARE"] = rare
         return subprocess.run(["bash", str(path)], env=env, capture_output=True, text=True)
 
     def test_configs_differ_from_the_evaluated_recipe_only_by_the_data_shift(self) -> None:
@@ -71,7 +73,7 @@ class TrainingScriptTest(unittest.TestCase):
             # the working directory the preparation built, read from prepared/subset.json
             expected = re.sub(r"(?m)^  neurocard_path:.*$", f"  neurocard_path: {data / 'neurocard_r2/neurocard'}", expected)
             self.assertEqual(stale, expected)
-            (run / "checkpoint_step_11000.pt").write_bytes(b"stub")
+            (run / "checkpoint_best.pt").write_bytes(b"stub")
             result = self._run(root, "finetune")
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             tuned_run = root / "joblight_evaluation/own_model_data_shift/temporal80_finetune/seed_0"
@@ -84,11 +86,33 @@ class TrainingScriptTest(unittest.TestCase):
             expected = expected.replace("    support_planning_steps: 20000", "    support_planning_steps: 2000")
             expected = expected.replace("  steps_per_epoch: 20000", "  steps_per_epoch: 2000")
             expected = expected.replace("  learning_rate: 0.0001\n", "  learning_rate: 0.00001\n")
-            expected = expected.replace("training:\n", f"training:\n  init_checkpoint: {run / 'checkpoint_step_11000.pt'}\n", 1)
+            expected = expected.replace("training:\n", f"training:\n  init_checkpoint: {run / 'checkpoint_best.pt'}\n", 1)
             self.assertEqual(tuned, expected)
             result = self._run(root, "stale")
             self.assertNotEqual(result.returncode, 0)  # the run directory is not reused
             self.assertTrue((run / "training_config.yaml").exists())
+
+            # RARE=on (2026-12-04): own run directories, rare flags on, fine-tune from the rare-on stale run
+            self.assertNotEqual(self._run(root, "stale", rare="maybe").returncode, 0)
+            result = self._run(root, "finetune", rare="on")
+            self.assertNotEqual(result.returncode, 0)  # the rare-on stale checkpoint is missing
+            self.assertIn("temporal80_stale_rare_on", result.stderr)
+            result = self._run(root, "stale", rare="on")
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            run_on = root / "joblight_evaluation/own_model_data_shift/temporal80_stale_rare_on/seed_0"
+            stale_on = (run_on / "training_config.yaml").read_text()
+            flipped = stale.replace(str(run), str(run_on))
+            flipped = flipped.replace("rare_support:\n  enabled: false", "rare_support:\n  enabled: true", 1)
+            flipped = flipped.replace("rare_auxiliary:\n  enabled: false", "rare_auxiliary:\n  enabled: true", 1)
+            self.assertEqual(stale_on, flipped)
+            (run_on / "checkpoint_best.pt").write_bytes(b"stub")
+            result = self._run(root, "finetune", rare="on")
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            tuned_on = (root / "joblight_evaluation/own_model_data_shift/temporal80_finetune_rare_on/seed_0"
+                        / "training_config.yaml").read_text()
+            self.assertIn(f"init_checkpoint: {run_on / 'checkpoint_best.pt'}", tuned_on)
+            self.assertIn("rare_support:\n  enabled: true", tuned_on)
+            self.assertIn("rare_auxiliary:\n  enabled: true", tuned_on)
 
 
 class SubmitScriptTest(unittest.TestCase):

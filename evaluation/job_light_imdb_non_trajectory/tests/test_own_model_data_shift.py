@@ -31,7 +31,8 @@ VARIANTS = ("stale", "refreshed", "finetuned", "control")
 class DataShiftConfigTest(unittest.TestCase):
     def test_configs_differ_from_the_evaluated_model_only_where_they_should(self) -> None:
         reference = (CONFIGS / "own_model_job_light_ranges_full_schema_step_11000.yaml").read_text()
-        names = sorted(p.name for p in CONFIGS.glob("own_model_data_shift_*.yaml"))
+        names = sorted(p.name for p in CONFIGS.glob("own_model_data_shift_*.yaml")
+                       if not p.stem.endswith("_rare_on"))  # rare-on copies: model/tests/test_imdb_data_shift.py
         self.assertEqual(names, sorted(f"own_model_data_shift_{s}_{v}.yaml" for s in SPLITS for v in VARIANTS))
         revision = None
         for split in SPLITS:
